@@ -12,7 +12,7 @@ import { Loader2 } from "lucide-react";
 const getImageUrl = (path: string) => {
   if (!path) return "";
   if (path.startsWith("http")) return path;
-  const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8021/api/v1";
+  const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8032/api/v1";
   const origin = baseUrl.replace(/\/api(\/v1)?$/, "");
   return `${origin}/storage/${path}`;
 };

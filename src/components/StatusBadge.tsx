@@ -1,24 +1,35 @@
 import { cn } from "@/lib/utils";
-import { QuoteStatus } from "@/lib/mock";
 
-const styles: Record<QuoteStatus, string> = {
-  Draft: "bg-muted text-muted-foreground ring-border",
-  Sent: "bg-info-soft text-info ring-info/20",
-  Paid: "bg-success-soft text-success ring-success/20",
-  Expired: "bg-warning-soft text-warning ring-warning/20",
-  Invoiced: "bg-primary/10 text-primary ring-primary/20",
+const styles: Record<string, string> = {
+  // Boolean / Active statuses
+  ACTIVE: "bg-success-soft text-success ring-success/20",
+  INACTIVE: "bg-muted text-muted-foreground ring-border",
+  SUSPENDED: "bg-destructive/10 text-destructive ring-destructive/20",
+
+  // User statuses
+  PENDING: "bg-warning-soft text-warning ring-warning/20",
+  APPROVED: "bg-success-soft text-success ring-success/20",
+  REJECTED: "bg-destructive/10 text-destructive ring-destructive/20",
+  DELETED: "bg-destructive/10 text-destructive ring-destructive/20",
 };
 
-export function StatusBadge({ status }: { status: QuoteStatus }) {
+export function StatusBadge({ status }: { status: string | boolean }) {
+  // Map boolean true/false to ACTIVE/INACTIVE
+  let normalizedStatus = String(status);
+  if (status === "1" || status === true) normalizedStatus = "ACTIVE";
+  if (status === "0" || status === false) normalizedStatus = "INACTIVE";
+
+  const style = styles[normalizedStatus] || "bg-muted text-muted-foreground ring-border";
+
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
-        styles[status]
+        style
       )}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {status}
+      {normalizedStatus}
     </span>
   );
 }
