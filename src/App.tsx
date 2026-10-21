@@ -19,6 +19,9 @@ import ActivityLogs from "./pages/ActivityLogs.tsx";
 import Profile from "./pages/Profile.tsx";
 import ForgotPassword from "./pages/ForgotPassword.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
+import Tenants from "./pages/admin/Tenants.tsx";
+import TenantCreate from "./pages/admin/TenantCreate.tsx";
+import TenantEdit from "./pages/admin/TenantEdit.tsx";
 
 const queryClient = new QueryClient();
 
@@ -53,6 +56,15 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view activity log" />}>
                   <Route path="/activity-logs" element={<ActivityLogs />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view tenant" platformOnly />}>
+                  <Route path="/admin/tenants" element={<Tenants />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create tenant" platformOnly />}>
+                  <Route path="/admin/tenants/create" element={<TenantCreate />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit tenant" platformOnly />}>
+                  <Route path="/admin/tenants/:id/edit" element={<TenantEdit />} />
                 </Route>
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />

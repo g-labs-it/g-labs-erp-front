@@ -13,6 +13,23 @@ export interface AuthUser {
   sub: number;
   role?: string[];
   all_permissions?: string[];
+  tenant_id?: number | null;
+  tenant_code?: string | null;
+  active_tenant_id?: number | null;
+}
+
+// Tenant staff are scoped to their own tenant_id; platform staff (Super-Admin/Admin)
+// have none of their own and must switch to a tenant via the header switcher first.
+export function getEffectiveTenantId(user: AuthUser | null): number | null {
+  return user?.tenant_id ?? user?.active_tenant_id ?? null;
+}
+
+// True only for platform staff (no home tenant of their own). Super Admin-only UI
+// (nav items, routes) must gate on this in addition to permission checks, since
+// permissions aren't tenant-scoped - a tenant role could otherwise be granted a
+// platform-only permission (e.g. "view tenant") via the /roles UI by mistake.
+export function isPlatformStaff(user: AuthUser | null): boolean {
+  return !user?.tenant_id;
 }
 
 interface AuthState {
@@ -22,7 +39,7 @@ interface AuthState {
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateUser: (user: AuthUser) => void;
   isAuthenticated: boolean;
 }
@@ -39,8 +56,8 @@ function parseJwt(token: string): AuthUser | null {
   }
 }
 
-const TOKEN_KEY = "invoice_access_token";
-const USER_KEY = "invoice_user";
+const TOKEN_KEY = "giftery_access_token";
+const USER_KEY = "giftery_user";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(() => {
@@ -77,10 +94,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    setState({ token: null, user: null });
+  const logout = useCallback(async () => {
+    try {
+      await api.post("/auth/logout");
+    } catch {
+      // ignore - still clear the local session below
+    } finally {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      setState({ token: null, user: null });
+    }
   }, []);
 
   const updateUser = useCallback((newUser: AuthUser) => {
