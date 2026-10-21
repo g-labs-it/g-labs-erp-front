@@ -1,0 +1,70 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/context/AuthContext";
+import PwaUpdatePrompt from "@/components/PwaUpdatePrompt";
+import AppLayout from "@/components/layout/AppLayout";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import PermissionRoute from "@/components/PermissionRoute";
+import Dashboard from "./pages/Dashboard.tsx";
+import Settings from "./pages/Settings.tsx";
+import Login from "./pages/Login.tsx";
+import NotFound from "./pages/NotFound.tsx";
+import Users from "./pages/Users.tsx";
+import Roles from "./pages/Roles.tsx";
+import Permissions from "./pages/Permissions.tsx";
+import ActivityLogs from "./pages/ActivityLogs.tsx";
+import Profile from "./pages/Profile.tsx";
+import ForgotPassword from "./pages/ForgotPassword.tsx";
+import ResetPassword from "./pages/ResetPassword.tsx";
+
+const queryClient = new QueryClient();
+
+const App = () => (
+  <QueryClientProvider client={queryClient}>
+    <AuthProvider>
+      <PwaUpdatePrompt />
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            {/* Public */}
+            <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+
+            {/* Protected — wrapped in AppLayout */}
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppLayout />}>
+                <Route element={<PermissionRoute requires="view dashboard" />}>
+                  <Route path="/" element={<Dashboard />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view user" />}>
+                  <Route path="/users" element={<Users />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view role" />}>
+                  <Route path="/roles" element={<Roles />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view permission" />}>
+                  <Route path="/permissions" element={<Permissions />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view activity log" />}>
+                  <Route path="/activity-logs" element={<ActivityLogs />} />
+                </Route>
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/settings" element={<Settings />} />
+              </Route>
+            </Route>
+
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </AuthProvider>
+  </QueryClientProvider>
+);
+
+export default App;

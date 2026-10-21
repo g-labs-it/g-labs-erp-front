@@ -1,0 +1,115 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+npm install         # or bun install — bun.lockb is present alongside package-lock.json; check which is current before adding deps
+npm run dev           # Vite dev server on port 8080
+npm run build
+npm run build:dev      # production build, development mode (unminified, dev env vars)
+npm run lint            # ESLint
+npm run preview          # preview a production build locally
+
+npm run test               # vitest run (single run)
+npm run test:watch          # vitest watch mode
+npx vitest run src/path/to/file.test.ts   # single test file
+```
+
+`VITE_API_URL` (`.env`) points at the backend API root: `http://localhost:8032/api/v1` (the `giftery-erp-back` Sail stack, see its `CLAUDE.md`). If unset, `src/lib/api.ts` falls back to port `8021`, which does not match the backend — always set it.
+
+Deployed on Vercel; `vercel.json` rewrites every path to `index.html` for client-side routing.
+
+## Architecture: routing → guards → layout → pages
+
+Everything is wired in `src/App.tsx`:
+
+```
+<QueryClientProvider> <AuthProvider> <PwaUpdatePrompt/> <TooltipProvider> <BrowserRouter>
+  /login, /forgot-password, /reset-password        (public, no guard)
+  <ProtectedRoute>          (auth check, redirects to /login)
+    <AppLayout>              (sidebar/shell)
+      <PermissionRoute requires="...">     (wraps each permission-gated route)
+        / (Dashboard)  /users  /roles  /permissions  /activity-logs
+      /profile, /settings    (any authenticated user, not permission-gated)
+  *  → NotFound
+```
+
+Add a new route by importing the page component in `App.tsx` and adding a `<Route>` inside `<AppLayout>`'s children; wrap it in `<PermissionRoute requires="...">` if it should be gated the same way the backend controller's `middleware()` gates the matching endpoint.
+
+### Auth state
+
+`AuthContext` (`src/context/AuthContext.tsx`) is the single source of truth. On login it POSTs `/auth/login`, reads `data.data.token` / `data.data.user` from the backend response envelope, then stores the bearer token under `localStorage["invoice_access_token"]` and the user payload under `localStorage["invoice_user"]`. If no stored user exists, it falls back to a local `parseJwt()` that base64-decodes the token — **no signature verification happens client-side** (and Sanctum tokens aren't JWTs anyway); the trust boundary is the backend, this is display-only. `useAuth()` exposes `{ token, user, login, logout, updateUser, isAuthenticated }`.
+
+`AuthUser` shape (must match what `AuthService::login` attaches to the user on the backend):
+
+```ts
+interface AuthUser {
+  email: string;
+  name: string;
+  sub: number;
+  role?: string[];
+  all_permissions?: string[];
+}
+```
+
+### Permission checks
+
+`usePermission(permission: string | string[])` / `checkPermission(user, permission)` (`src/hooks/usePermission.ts`) check `user.all_permissions` (an array means "any of"). `Super-Admin` in `user.role` short-circuits to always-allowed — this mirrors the backend's `Gate::before` bypass, so keep both in sync.
+
+- `<PermissionGuard requires="..." fallback={...}>` — conditionally render UI inline (e.g. hide an action button).
+- `<PermissionRoute requires="...">` — gate an entire route; on failure it toasts an error (sonner) and redirects to `/`.
+- `AppSidebar` nav items carry a `permission` field filtered with `checkPermission`; parent groups list the union of their children's permissions.
+
+Permission strings must exactly match the `"<action> <entity words>"` strings declared in the backend controller's `HasMiddleware::middleware()` and seeded in `RolePermissionSeeder` (e.g. `view user`, `delete role`, `view activity log`, `view dashboard`) — when adding a new backend permission, add the matching guard here in the same change.
+
+### API client
+
+`src/lib/api.ts` exports a single configured `axios` instance — always import and use this, never call `axios` directly, so token attachment and 401 handling stay consistent:
+
+- Request interceptor: attaches `Authorization: Bearer <token>` from `localStorage["invoice_access_token"]`.
+- Response interceptor: on a `401`, clears both `localStorage` keys and hard-redirects to `/login` (unless already there).
+
+Backend responses are wrapped as `{ status, message, data, timestamp }`; validation failures are 422 with `{ status: "failed", errors: { field: [...] } }`. List endpoints return a plain array when `per_page` is omitted and a Laravel paginator (`data.data`, `data.total`, …) when it's sent.
+
+Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClientProvider` is mounted but pages don't currently use `useQuery`/`useMutation`.
+
+### UI components
+
+- `src/components/ui/` — shadcn/ui primitives (Radix-based), generated per `components.json`. Treat as vendored: prefer composing/wrapping over editing generated files directly.
+- `src/components/` — app components (`StatusBadge`, `PermissionGuard`, `PermissionRoute`, `ProtectedRoute`, `NavLink`, `PwaUpdatePrompt`) and `src/components/layout/` for the app shell (`AppLayout`, `AppSidebar`).
+- `src/pages/` — route-level views; each CRUD page (`Users`, `Roles`, `Permissions`) is self-contained (list, search, add/edit dialogs, delete confirm).
+- Icons from `lucide-react`; toasts via `sonner`; forms use `react-hook-form` + `zod` where validated; PDF export via `jspdf` + `jspdf-autotable`.
+- Path alias `@/*` → `src/*` (see `vite.config.ts` / `vitest.config.ts` / `tsconfig.*.json`) — always import via `@/...`, not relative `../../` chains.
+
+### PWA
+
+`vite-plugin-pwa` is configured in `vite.config.ts` (`registerType: "autoUpdate"`, manifest name "G Labs IT Solutions"). The service worker is **disabled in dev** (`devOptions.enabled: false`), so PWA behaviour only shows up in `build` + `preview`. Runtime caching: `NetworkFirst` for `/api/` requests, `CacheFirst` for images and Google Fonts. `<PwaUpdatePrompt />` is mounted at the app root (in `App.tsx`, above the router) and surfaces update notifications when a new service worker is ready.
+
+## Adding a new CRUD page
+
+There's no scaffolding command on the frontend (unlike the backend's `make:crud`) — follow the shape of an existing page (e.g. `src/pages/Roles.tsx`) when adding a new one:
+
+1. Add a page component under `src/pages/`.
+2. Add its `<Route>` in `App.tsx`, wrapped in `<PermissionRoute requires="view <entity words>">` matching the backend's permission string for that resource.
+3. Call the backend through the shared `api` instance (`src/lib/api.ts`) against the matching `/<entity-kebab-plural>` endpoint (base URL already includes `/api/v1`).
+4. Add a sidebar entry in `AppSidebar`'s nav items with the matching `permission`, and gate create/edit/delete buttons with `<PermissionGuard>`.
+
+## Testing
+
+Vitest + Testing Library, jsdom environment, `globals: true`, setup file at `src/test/setup.ts`. Test files must match `src/**/*.{test,spec}.{ts,tsx}`. `src/test/example.test.ts` is a placeholder — replace or extend rather than treating it as required boilerplate to preserve.
+
+## Commit style
+
+Conventional Commits with a scope matching the module/feature area, e.g.:
+
+```
+feat(users): add user management page - Create Users CRUD interface with search and role filter. - Gate actions with PermissionGuard. - Register protected /users route and sidebar entry.
+```
+
+```
+fix(auth): clear stored user on 401
+```
+
+Prefer `feat(<module>): <summary>` / `fix(<module>): <summary>`.
