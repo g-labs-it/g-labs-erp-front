@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { usePermission } from "@/hooks/usePermission";
-import { errorMessage, fieldErrors } from "./apiErrors";
+import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 
 // Must match TenantSettingConstant::CURRENCIES on the backend
 const CURRENCIES = ["LKR", "USD"];

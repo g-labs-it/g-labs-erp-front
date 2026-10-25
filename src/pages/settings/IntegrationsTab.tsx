@@ -13,7 +13,7 @@ import { Loader2, Mail, MessageCircle, MessageSquare, Pencil, Plug, Trash2, Truc
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { usePermission } from "@/hooks/usePermission";
-import { errorMessage, fieldErrors } from "./apiErrors";
+import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 
 interface Integration {
   id: number;

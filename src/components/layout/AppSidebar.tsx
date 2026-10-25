@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, Settings, Gift, LogOut, ChevronRight,
-  Activity, ChevronLeft, Loader2, Building,
+  Activity, ChevronLeft, Loader2, Building, Contact,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -23,6 +23,7 @@ interface NavItem {
 
 const items: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, permission: "view dashboard" },
+  { title: "Customers", url: "/customers", icon: Contact, permission: "view customer" },
   {
     title: "User Management",
     icon: Users,
