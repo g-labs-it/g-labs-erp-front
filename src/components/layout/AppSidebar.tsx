@@ -35,7 +35,12 @@ const items: NavItem[] = [
     ],
   },
   { title: "Activity Logs", url: "/activity-logs", icon: Activity, permission: "view activity log" },
-  { title: "Settings", url: "/settings", icon: Settings },
+  {
+    title: "Settings",
+    url: "/settings",
+    icon: Settings,
+    permission: ["view tenant setting", "view tenant integration"],
+  },
 ];
 
 const adminItems: NavItem[] = [

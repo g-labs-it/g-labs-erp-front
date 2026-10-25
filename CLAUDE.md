@@ -17,7 +17,7 @@ npm run test:watch          # vitest watch mode
 npx vitest run src/path/to/file.test.ts   # single test file
 ```
 
-`VITE_API_URL` (`.env`) points at the backend API root: `http://localhost:8032/api/v1` (the `giftery-erp-back` Sail stack, see its `CLAUDE.md`). If unset, `src/lib/api.ts` falls back to port `8021`, which does not match the backend — always set it.
+`VITE_API_URL` (`.env`) points at the backend API root: `http://localhost:8032/api/v1` (the `giftery-erp-back` Sail stack, see its `CLAUDE.md`). If unset, `src/lib/api.ts` falls back to the same `http://localhost:8032/api/v1`.
 
 Deployed on Vercel; `vercel.json` rewrites every path to `index.html` for client-side routing.
 
@@ -32,7 +32,8 @@ Everything is wired in `src/App.tsx`:
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
         / (Dashboard)  /users  /roles  /permissions  /activity-logs
-      /profile, /settings    (any authenticated user, not permission-gated)
+        /settings            (any of: view tenant setting | view tenant integration)
+      /profile               (any authenticated user, not permission-gated)
   *  → NotFound
 ```
 
@@ -40,7 +41,7 @@ Add a new route by importing the page component in `App.tsx` and adding a `<Rout
 
 ### Auth state
 
-`AuthContext` (`src/context/AuthContext.tsx`) is the single source of truth. On login it POSTs `/auth/login`, reads `data.data.token` / `data.data.user` from the backend response envelope, then stores the bearer token under `localStorage["invoice_access_token"]` and the user payload under `localStorage["invoice_user"]`. If no stored user exists, it falls back to a local `parseJwt()` that base64-decodes the token — **no signature verification happens client-side** (and Sanctum tokens aren't JWTs anyway); the trust boundary is the backend, this is display-only. `useAuth()` exposes `{ token, user, login, logout, updateUser, isAuthenticated }`.
+`AuthContext` (`src/context/AuthContext.tsx`) is the single source of truth. On login it POSTs `/auth/login`, reads `data.data.token` / `data.data.user` from the backend response envelope, then stores the bearer token under `localStorage["giftery_access_token"]` and the user payload under `localStorage["giftery_user"]`. If no stored user exists, it falls back to a local `parseJwt()` that base64-decodes the token — **no signature verification happens client-side** (and Sanctum tokens aren't JWTs anyway); the trust boundary is the backend, this is display-only. `useAuth()` exposes `{ token, user, login, logout, updateUser, isAuthenticated }`.
 
 `AuthUser` shape (must match what `AuthService::login` attaches to the user on the backend):
 
@@ -68,7 +69,7 @@ Permission strings must exactly match the `"<action> <entity words>"` strings de
 
 `src/lib/api.ts` exports a single configured `axios` instance — always import and use this, never call `axios` directly, so token attachment and 401 handling stay consistent:
 
-- Request interceptor: attaches `Authorization: Bearer <token>` from `localStorage["invoice_access_token"]`.
+- Request interceptor: attaches `Authorization: Bearer <token>` from `localStorage["giftery_access_token"]`.
 - Response interceptor: on a `401`, clears both `localStorage` keys and hard-redirects to `/login` (unless already there).
 
 Backend responses are wrapped as `{ status, message, data, timestamp }`; validation failures are 422 with `{ status: "failed", errors: { field: [...] } }`. List endpoints return a plain array when `per_page` is omitted and a Laravel paginator (`data.data`, `data.total`, …) when it's sent.
@@ -86,6 +87,10 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### PWA
 
 `vite-plugin-pwa` is configured in `vite.config.ts` (`registerType: "autoUpdate"`, manifest name "G Labs IT Solutions"). The service worker is **disabled in dev** (`devOptions.enabled: false`), so PWA behaviour only shows up in `build` + `preview`. Runtime caching: `NetworkFirst` for `/api/` requests, `CacheFirst` for images and Google Fonts. `<PwaUpdatePrompt />` is mounted at the app root (in `App.tsx`, above the router) and surfaces update notifications when a new service worker is ready.
+
+### Business settings (`src/pages/settings/`)
+
+`Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
 
 ## Adding a new CRUD page
 

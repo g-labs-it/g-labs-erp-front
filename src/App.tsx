@@ -9,7 +9,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PermissionRoute from "@/components/PermissionRoute";
 import Dashboard from "./pages/Dashboard.tsx";
-import Settings from "./pages/Settings.tsx";
+import Settings from "./pages/settings/Settings.tsx";
 import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
@@ -66,8 +66,10 @@ const App = () => (
                 <Route element={<PermissionRoute requires="edit tenant" platformOnly />}>
                   <Route path="/admin/tenants/:id/edit" element={<TenantEdit />} />
                 </Route>
+                <Route element={<PermissionRoute requires={["view tenant setting", "view tenant integration"]} />}>
+                  <Route path="/settings" element={<Settings />} />
+                </Route>
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/settings" element={<Settings />} />
               </Route>
             </Route>
 
