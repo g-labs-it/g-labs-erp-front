@@ -13,6 +13,7 @@ import Settings from "./pages/settings/Settings.tsx";
 import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
+import Customers from "./pages/Customers.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -44,6 +45,9 @@ const App = () => (
               <Route element={<AppLayout />}>
                 <Route element={<PermissionRoute requires="view dashboard" />}>
                   <Route path="/" element={<Dashboard />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view customer" />}>
+                  <Route path="/customers" element={<Customers />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view user" />}>
                   <Route path="/users" element={<Users />} />

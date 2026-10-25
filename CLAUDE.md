@@ -31,7 +31,7 @@ Everything is wired in `src/App.tsx`:
   <ProtectedRoute>          (auth check, redirects to /login)
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
-        / (Dashboard)  /users  /roles  /permissions  /activity-logs
+        / (Dashboard)  /customers  /users  /roles  /permissions  /activity-logs
         /settings            (any of: view tenant setting | view tenant integration)
       /profile               (any authenticated user, not permission-gated)
   *  → NotFound
@@ -90,7 +90,7 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 
 ### Business settings (`src/pages/settings/`)
 
-`Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
+`Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `src/lib/apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
 
 ## Adding a new CRUD page
 
