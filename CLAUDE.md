@@ -32,7 +32,8 @@ Everything is wired in `src/App.tsx`:
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
         / (Dashboard)  /users  /roles  /permissions  /activity-logs
-      /profile, /settings    (any authenticated user, not permission-gated)
+        /settings            (any of: view tenant setting | view tenant integration)
+      /profile               (any authenticated user, not permission-gated)
   *  → NotFound
 ```
 
@@ -86,6 +87,10 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### PWA
 
 `vite-plugin-pwa` is configured in `vite.config.ts` (`registerType: "autoUpdate"`, manifest name "G Labs IT Solutions"). The service worker is **disabled in dev** (`devOptions.enabled: false`), so PWA behaviour only shows up in `build` + `preview`. Runtime caching: `NetworkFirst` for `/api/` requests, `CacheFirst` for images and Google Fonts. `<PwaUpdatePrompt />` is mounted at the app root (in `App.tsx`, above the router) and surfaces update notifications when a new service worker is ready.
+
+### Business settings (`src/pages/settings/`)
+
+`Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
 
 ## Adding a new CRUD page
 
