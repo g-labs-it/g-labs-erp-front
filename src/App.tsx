@@ -9,16 +9,20 @@ import AppLayout from "@/components/layout/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PermissionRoute from "@/components/PermissionRoute";
 import Dashboard from "./pages/Dashboard.tsx";
-import Settings from "./pages/Settings.tsx";
+import Settings from "./pages/settings/Settings.tsx";
 import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
+import Customers from "./pages/Customers.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
 import Profile from "./pages/Profile.tsx";
 import ForgotPassword from "./pages/ForgotPassword.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
+import Tenants from "./pages/admin/Tenants.tsx";
+import TenantCreate from "./pages/admin/TenantCreate.tsx";
+import TenantEdit from "./pages/admin/TenantEdit.tsx";
 
 const queryClient = new QueryClient();
 
@@ -42,6 +46,9 @@ const App = () => (
                 <Route element={<PermissionRoute requires="view dashboard" />}>
                   <Route path="/" element={<Dashboard />} />
                 </Route>
+                <Route element={<PermissionRoute requires="view customer" />}>
+                  <Route path="/customers" element={<Customers />} />
+                </Route>
                 <Route element={<PermissionRoute requires="view user" />}>
                   <Route path="/users" element={<Users />} />
                 </Route>
@@ -54,8 +61,19 @@ const App = () => (
                 <Route element={<PermissionRoute requires="view activity log" />}>
                   <Route path="/activity-logs" element={<ActivityLogs />} />
                 </Route>
+                <Route element={<PermissionRoute requires="view tenant" platformOnly />}>
+                  <Route path="/admin/tenants" element={<Tenants />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create tenant" platformOnly />}>
+                  <Route path="/admin/tenants/create" element={<TenantCreate />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit tenant" platformOnly />}>
+                  <Route path="/admin/tenants/:id/edit" element={<TenantEdit />} />
+                </Route>
+                <Route element={<PermissionRoute requires={["view tenant setting", "view tenant integration"]} />}>
+                  <Route path="/settings" element={<Settings />} />
+                </Route>
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/settings" element={<Settings />} />
               </Route>
             </Route>
 

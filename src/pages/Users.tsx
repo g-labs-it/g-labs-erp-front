@@ -20,15 +20,17 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Pencil, Trash2, X, Key } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Search, Plus, Loader2, Pencil, Trash2, X, Key, Building2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { usePermission } from "@/hooks/usePermission";
+import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 
 const getImageUrl = (path: string) => {
   if (!path) return "";
   if (path.startsWith("http")) return path;
-  const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8021/api/v1";
+  const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8032/api/v1";
   const origin = baseUrl.replace(/\/api(\/v1)?$/, "");
   return `${origin}/storage/${path}`;
 };
@@ -39,9 +41,24 @@ const statusStyles: Record<string, string> = {
   DELETED: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
 };
 
+// Must mirror UserConstant::PLATFORM_ROLES / TENANT_ROLES on the backend
+const PLATFORM_ROLES = ["Super-Admin", "Admin"];
+const TENANT_ROLES = ["Owner", "Manager", "Staff"];
+
 export default function Users() {
+  const { user: authUser } = useAuth();
+  const tenantId = getEffectiveTenantId(authUser);
+
   const [users, setUsers] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
+
+  // Roles the backend accepts for a user of a tenant (or a platform user) - only a
+  // Super-Admin may grant Super-Admin
+  const assignableRoles = (forTenant: boolean) =>
+    roles.filter((role) =>
+      (forTenant ? TENANT_ROLES : PLATFORM_ROLES).includes(role.name) &&
+      (role.name !== "Super-Admin" || authUser?.role?.includes("Super-Admin"))
+    );
   const [loading, setLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
 
@@ -54,6 +71,8 @@ export default function Users() {
   const [filterName, setFilterName] = useState("");
   const [filterRole, setFilterRole] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  // When on, lists platform staff (tenant_id IS NULL) instead of the selected tenant's users.
+  const [showPlatformUsers, setShowPlatformUsers] = useState(false);
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -86,6 +105,7 @@ export default function Users() {
     email: "",
     phone: "",
     role: "",
+    tenant_id: null as number | null,
     status: "APPROVED",
     profile_picture: null as File | null,
   });
@@ -104,9 +124,15 @@ export default function Users() {
   const [editPreview, setEditPreview] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!tenantId && !showPlatformUsers) {
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
     fetchUsers({ page: currentPage, per_page: perPage });
     fetchRoles();
-  }, [currentPage, perPage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, perPage, tenantId, showPlatformUsers]);
 
   const fetchUsers = async (filters?: { search?: string; role?: string; status?: string; page?: number; per_page?: number }) => {
     try {
@@ -117,6 +143,11 @@ export default function Users() {
       if (filters?.status !== undefined) params.status = filters.status;
       if (filters?.page) params.page = filters.page;
       if (filters?.per_page) params.per_page = filters.per_page;
+      if (showPlatformUsers) {
+        params.platform_only = 1;
+      } else if (tenantId) {
+        params.tenant_id = tenantId;
+      }
 
       const res = await api.get("/users", { params });
       const dataPayload = res.data?.data;
@@ -228,6 +259,9 @@ export default function Users() {
     try {
       setSubmitLoading(true);
       const formData = new FormData();
+      if (tenantId) {
+        formData.append("tenant_id", String(tenantId));
+      }
       formData.append("name", addForm.name);
       formData.append("email", addForm.email);
       formData.append("phone", addForm.phone);
@@ -387,8 +421,8 @@ export default function Users() {
           <h1 className="text-3xl font-semibold tracking-tight">Users</h1>
           <p className="text-sm text-muted-foreground">Manage user accounts and their roles.</p>
         </div>
-        <Button 
-          onClick={() => { setAddErrors({}); setAddPreview(null); setIsAddOpen(true); }} 
+        <Button
+          onClick={() => { setAddErrors({}); setAddPreview(null); setIsAddOpen(true); }}
           className="shadow-[var(--shadow-elegant)]"
           disabled={!canCreateUser}
         >
@@ -459,6 +493,17 @@ export default function Users() {
               )}
             </div>
           </form>
+
+          <div className="flex items-center gap-2 pt-3 mt-3 border-t border-border">
+            <Switch
+              id="show-platform-users"
+              checked={showPlatformUsers}
+              onCheckedChange={(checked) => { setShowPlatformUsers(checked); setCurrentPage(1); }}
+            />
+            <Label htmlFor="show-platform-users" className="text-sm font-normal cursor-pointer">
+              Show platform users (not tied to any tenant)
+            </Label>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -480,6 +525,15 @@ export default function Users() {
                 <tr>
                   <td colSpan={8} className="px-6 py-12 text-center">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
+                  </td>
+                </tr>
+              ) : !tenantId && !showPlatformUsers ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center gap-2">
+                      <Building2 className="h-6 w-6" />
+                      <p>Select a tenant from the header to view its users, or turn on "Show platform users" above.</p>
+                    </div>
                   </td>
                 </tr>
               ) : users.length === 0 ? (
@@ -538,6 +592,7 @@ export default function Users() {
                                   email: user.email || "",
                                   phone: user.phone || "",
                                   role: user.role || "",
+                                  tenant_id: user.tenant_id ?? null,
                                   status: user.status || "PENDING",
                                   profile_picture: null,
                                 });
@@ -658,6 +713,15 @@ export default function Users() {
             <DialogTitle>Add New User</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddSubmit} className="space-y-4 pt-4">
+            {!tenantId && (
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm text-amber-800 dark:text-amber-400">
+                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>
+                  No tenant is selected. This user will be created as a platform user, not tied to any tenant.
+                  Select a tenant from the header first if you want to assign them to one.
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="add-name">Name <span className="text-red-500">*</span></Label>
@@ -706,8 +770,7 @@ export default function Users() {
                     }`}
                 >
                   <option value="">Select a role</option>
-                  {roles
-                    .filter((role) => role.name !== "super-admin")
+                  {assignableRoles(!!tenantId)
                     .map((role) => (
                       <option key={role.id} value={role.name}>
                         {role.name.charAt(0).toUpperCase() + role.name.slice(1)}
@@ -880,8 +943,7 @@ export default function Users() {
                     }`}
                 >
                   <option value="">Select a role</option>
-                  {roles
-                    .filter((role) => role.name !== "super-admin")
+                  {assignableRoles(!!editForm.tenant_id)
                     .map((role) => (
                       <option key={role.id} value={role.name}>
                         {role.name.charAt(0).toUpperCase() + role.name.slice(1)}

@@ -71,6 +71,14 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        status: {
+          received: "hsl(var(--status-received))",
+          inspection: "hsl(var(--status-inspection))",
+          waiting: "hsl(var(--status-waiting))",
+          repairing: "hsl(var(--status-repairing))",
+          completed: "hsl(var(--status-completed))",
+          delivered: "hsl(var(--status-delivered))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

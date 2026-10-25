@@ -1,19 +1,17 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, FileText, Users, Sliders, Settings, Sparkles, LogOut, Receipt, ChevronRight } from "lucide-react";
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarHeader, SidebarFooter, useSidebar,
-  SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton,
-} from "@/components/ui/sidebar";
+  LayoutDashboard, Users, Settings, Gift, LogOut, ChevronRight,
+  Activity, ChevronLeft, Loader2, Building, Contact,
+} from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useAuth } from "@/context/AuthContext";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useAuth, isPlatformStaff } from "@/context/AuthContext";
 import { checkPermission } from "@/hooks/usePermission";
 import { toast } from "sonner";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useState } from "react";
 
 interface NavItem {
   title: string;
@@ -25,6 +23,7 @@ interface NavItem {
 
 const items: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, permission: "view dashboard" },
+  { title: "Customers", url: "/customers", icon: Contact, permission: "view customer" },
   {
     title: "User Management",
     icon: Users,
@@ -36,135 +35,262 @@ const items: NavItem[] = [
       { title: "Permissions", url: "/permissions", permission: "view permission" },
     ],
   },
-  { title: "Activity Logs", url: "/activity-logs", icon: Receipt, permission: "view activity log" },
-  { title: "Profile", url: "/profile", icon: Settings },
+  { title: "Activity Logs", url: "/activity-logs", icon: Activity, permission: "view activity log" },
+  {
+    title: "Settings",
+    url: "/settings",
+    icon: Settings,
+    permission: ["view tenant setting", "view tenant integration"],
+  },
 ];
 
-export function AppSidebar() {
-  const { state } = useSidebar();
-  const collapsed = state === "collapsed";
+const adminItems: NavItem[] = [
+  { title: "Tenants", url: "/admin/tenants", icon: Building, permission: "view tenant" },
+];
+
+export function AppSidebar({ isMobile = false }: { isMobile?: boolean }) {
+  const [collapsed, setCollapsed] = useState(false);
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  function handleLogout() {
-    logout();
-    toast.success("Signed out successfully");
-    navigate("/login", { replace: true });
+  async function handleLogout() {
+    try {
+      setIsLoggingOut(true);
+      await logout();
+      setIsLogoutOpen(false);
+      toast.success("Signed out successfully");
+      navigate("/login", { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
   }
 
+  const userInitials = user?.email
+    ? user.email.slice(0, 2).toUpperCase()
+    : "U";
+
+  // Force expanded if on mobile sheet
+  const isCollapsed = isMobile ? false : collapsed;
+
+  const NavItemRow = ({ item }: { item: NavItem }) => {
+    const active = item.url === "/" ? pathname === "/" : pathname.startsWith(item.url);
+    return (
+      <NavLink
+        to={item.url}
+        title={isCollapsed ? item.title : undefined}
+        className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
+          active
+            ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
+            : "text-slate-400 hover:bg-white/5 hover:text-white"
+        }`}
+      >
+        {item.icon && (
+          <item.icon
+            className={`h-4 w-4 shrink-0 transition-colors ${
+              active ? "text-white" : "text-slate-400 group-hover:text-white"
+            }`}
+          />
+        )}
+        {!isCollapsed && <span className="truncate">{item.title}</span>}
+      </NavLink>
+    );
+  };
+
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border">
-        <div className="flex items-center gap-2 px-2 py-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[image:var(--gradient-primary)] text-primary-foreground shadow-[var(--shadow-elegant)]">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">React Starter</p>
-              <p className="truncate text-xs text-muted-foreground">Admin panel</p>
-            </div>
-          )}
+    <aside
+      className={`relative flex h-screen flex-col border-r transition-all duration-300 ease-in-out shrink-0 ${
+        !isMobile && "sticky top-0"
+      } ${isCollapsed ? "w-[68px]" : "w-[280px]"}`}
+      style={{
+        background: "linear-gradient(180deg, #0f1c2e 0%, #0d1827 100%)",
+        borderColor: "rgba(255,255,255,0.06)",
+      }}
+    >
+      {/* Header / Logo */}
+      <div
+        className={`flex items-center px-4 py-4 border-b ${isCollapsed ? "justify-center" : "gap-3"}`}
+        style={{ borderColor: "rgba(255,255,255,0.06)" }}
+      >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 shadow-lg shadow-blue-600/30">
+          <Gift className="h-4 w-4 text-white" />
         </div>
-      </SidebarHeader>
+        {!isCollapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold text-white tracking-wide">GIFTERY ERP</p>
+            <p className="truncate text-[10px] text-slate-400 uppercase tracking-widest">Business Management</p>
+          </div>
+        )}
 
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {items
-                .map((item) => {
-                  if (item.permission && !checkPermission(user, item.permission)) return null;
+        {!isMobile && (
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            className={`shrink-0 items-center justify-center rounded-md text-slate-400 hover:text-white transition-colors ${
+              isCollapsed
+                ? "absolute -right-3 top-6 flex h-6 w-6 bg-slate-800 border border-slate-600 rounded-full shadow-md z-50 hover:bg-slate-700"
+                : "ml-auto flex h-6 w-6 hover:bg-white/10"
+            }`}
+            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {isCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronLeft className="h-4 w-4" />
+            )}
+          </button>
+        )}
+      </div>
 
-                  let finalItem = item;
-                  if (item.items) {
-                    const filteredSubItems = item.items.filter(
-                      (subItem) => !subItem.permission || checkPermission(user, subItem.permission)
-                    );
-                    if (filteredSubItems.length === 0) return null;
-                    finalItem = { ...item, items: filteredSubItems };
-                  }
-                  return finalItem;
-                })
-                .filter(Boolean)
-                .map((item) => {
-                  if (item!.items) {
-                    const hasActiveChild = item!.items.some(
-                      (subItem) => pathname === subItem.url || pathname.startsWith(subItem.url + "/")
-                    );
-                    return (
-                      <Collapsible
-                        key={item!.title}
-                        asChild
-                        defaultOpen={hasActiveChild}
-                        className="group/collapsible"
+      {/* Nav Content */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden py-3 custom-sidebar-scroll">
+
+        {/* Main Section */}
+        {!isCollapsed && (
+          <p className="mb-1 px-4 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+            Main
+          </p>
+        )}
+
+        <nav className="flex flex-col gap-0.5 px-2">
+          {items
+            .map((item) => {
+              if (item.permission && !checkPermission(user, item.permission)) return null;
+
+              let finalItem = item;
+              if (item.items) {
+                const filteredSubItems = item.items.filter(
+                  (subItem) => !subItem.permission || checkPermission(user, subItem.permission)
+                );
+                if (filteredSubItems.length === 0) return null;
+                finalItem = { ...item, items: filteredSubItems };
+              }
+              return finalItem;
+            })
+            .filter(Boolean)
+            .map((item) => {
+              if (item!.items) {
+                const hasActiveChild = item!.items.some(
+                  (subItem) => pathname === subItem.url || pathname.startsWith(subItem.url + "/")
+                );
+                return (
+                  <Collapsible
+                    key={item!.title}
+                    defaultOpen={hasActiveChild}
+                    className="group/collapsible"
+                  >
+                    <CollapsibleTrigger asChild>
+                      <button
+                        title={isCollapsed ? item!.title : undefined}
+                        className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
+                          hasActiveChild
+                            ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
+                            : "text-slate-400 hover:bg-white/5 hover:text-white"
+                        }`}
                       >
-                        <SidebarMenuItem>
-                          <CollapsibleTrigger asChild>
-                            <SidebarMenuButton tooltip={item!.title} isActive={hasActiveChild}>
-                              {item!.icon && <item.icon className="h-4 w-4" />}
-                              <span>{item!.title}</span>
-                              <ChevronRight className="ml-auto h-4 w-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-                            </SidebarMenuButton>
-                          </CollapsibleTrigger>
-                          <CollapsibleContent>
-                            <SidebarMenuSub>
-                              {item!.items.map((subItem) => {
-                                const active = pathname === subItem.url || pathname.startsWith(subItem.url + "/");
-                                return (
-                                  <SidebarMenuSubItem key={subItem.title}>
-                                    <SidebarMenuSubButton asChild isActive={active}>
-                                      <NavLink to={subItem.url}>
-                                        <span>{subItem.title}</span>
-                                      </NavLink>
-                                    </SidebarMenuSubButton>
-                                  </SidebarMenuSubItem>
-                                );
-                              })}
-                            </SidebarMenuSub>
-                          </CollapsibleContent>
-                        </SidebarMenuItem>
-                      </Collapsible>
-                    );
-                  }
+                        {item!.icon && (
+                          <item.icon
+                            className={`h-4 w-4 shrink-0 ${
+                              hasActiveChild ? "text-white" : "text-slate-400 group-hover:text-white"
+                            }`}
+                          />
+                        )}
+                        {!isCollapsed && (
+                          <>
+                            <span className="flex-1 truncate text-left">{item!.title}</span>
+                            <ChevronRight className="ml-auto h-3.5 w-3.5 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                          </>
+                        )}
+                      </button>
+                    </CollapsibleTrigger>
+                    {!isCollapsed && (
+                      <CollapsibleContent>
+                        <div className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-slate-700/50 pl-3">
+                          {item!.items!.map((subItem) => {
+                            const active = pathname === subItem.url || pathname.startsWith(subItem.url + "/");
+                            return (
+                              <NavLink
+                                key={subItem.title}
+                                to={subItem.url}
+                                className={`rounded-md px-2 py-2 text-xs font-medium transition-colors ${
+                                  active
+                                    ? "text-blue-400"
+                                    : "text-slate-500 hover:text-slate-300"
+                                }`}
+                              >
+                                {subItem.title}
+                              </NavLink>
+                            );
+                          })}
+                        </div>
+                      </CollapsibleContent>
+                    )}
+                  </Collapsible>
+                );
+              }
 
-                  const active = item!.url === "/" ? pathname === "/" : pathname.startsWith(item!.url);
-                  return (
-                    <SidebarMenuItem key={item!.title}>
-                      <SidebarMenuButton asChild isActive={active} tooltip={item!.title}>
-                        <NavLink to={item!.url} className="flex items-center gap-2">
-                          {item!.icon && <item.icon className="h-4 w-4" />}
-                          <span>{item!.title}</span>
-                        </NavLink>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
+              return <NavItemRow key={item!.title} item={item!} />;
+            })}
+        </nav>
 
-      <SidebarFooter className="border-t border-sidebar-border">
-        <div className="flex items-center gap-2 px-2 py-2">
-          {!collapsed && (
+        {/* Super Admin Section - platform staff only, regardless of permissions. A
+            tenant role could otherwise be granted a platform-only permission (e.g.
+            "view tenant") by mistake via the /roles UI - this section must stay
+            hidden for any user with a home tenant even if that happens. */}
+        {(() => {
+          if (!isPlatformStaff(user)) return null;
+
+          const visibleAdminItems = adminItems.filter(
+            (item) => !item.permission || checkPermission(user, item.permission)
+          );
+          if (visibleAdminItems.length === 0) return null;
+
+          return (
+            <>
+              <div
+                className="my-3 mx-2 border-t"
+                style={{ borderColor: "rgba(255,255,255,0.06)" }}
+              />
+              {!isCollapsed && (
+                <p className="mb-1 px-4 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  Super Admin
+                </p>
+              )}
+              <nav className="flex flex-col gap-0.5 px-2">
+                {visibleAdminItems.map((item) => (
+                  <NavItemRow key={item.title} item={item} />
+                ))}
+              </nav>
+            </>
+          );
+        })()}
+      </div>
+
+      {/* Footer / User */}
+      <div
+        className="border-t p-3"
+        style={{ borderColor: "rgba(255,255,255,0.06)" }}
+      >
+        <div className={`flex items-center gap-2.5 rounded-lg px-2 py-2 ${isCollapsed ? "justify-center" : ""}`}>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-xs font-bold text-white shadow">
+            {userInitials}
+          </div>
+          {!isCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-sidebar-foreground">{user?.email}</p>
-              <p className="text-[10px] text-muted-foreground">Signed in</p>
+              <p className="truncate text-xs font-medium text-slate-200">{user?.email}</p>
+              <p className="text-[10px] text-slate-500">Signed in</p>
             </div>
           )}
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <button
-                id="sidebar-logout"
-                title="Sign out"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </AlertDialogTrigger>
+          <button
+            id="sidebar-logout"
+            title="Sign out"
+            onClick={() => setIsLogoutOpen(true)}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+          <AlertDialog open={isLogoutOpen} onOpenChange={setIsLogoutOpen}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Confirm Logout</AlertDialogTitle>
@@ -173,13 +299,28 @@ export function AppSidebar() {
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleLogout} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Logout</AlertDialogAction>
+                <AlertDialogCancel disabled={isLoggingOut}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleLogout();
+                  }}
+                  disabled={isLoggingOut}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {isLoggingOut ? (
+                    <>
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> Logging out...
+                    </>
+                  ) : (
+                    "Logout"
+                  )}
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         </div>
-      </SidebarFooter>
-    </Sidebar>
+      </div>
+    </aside>
   );
 }
