@@ -14,6 +14,9 @@ import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
 import Customers from "./pages/Customers.tsx";
+import Products from "./pages/catalogue/Products.tsx";
+import ProductCategories from "./pages/catalogue/ProductCategories.tsx";
+import Stock from "./pages/catalogue/Stock.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -48,6 +51,13 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view customer" />}>
                   <Route path="/customers" element={<Customers />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view product" />}>
+                  <Route path="/products" element={<Products />} />
+                  <Route path="/stock" element={<Stock />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view product category" />}>
+                  <Route path="/product-categories" element={<ProductCategories />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view user" />}>
                   <Route path="/users" element={<Users />} />

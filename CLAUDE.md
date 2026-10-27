@@ -32,6 +32,7 @@ Everything is wired in `src/App.tsx`:
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
         / (Dashboard)  /customers  /users  /roles  /permissions  /activity-logs
+        /products  /stock (view product)  /product-categories
         /settings            (any of: view tenant setting | view tenant integration)
       /profile               (any authenticated user, not permission-gated)
   *  → NotFound
@@ -91,6 +92,14 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### Business settings (`src/pages/settings/`)
 
 `Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `src/lib/apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
+
+### Catalogue (`src/pages/catalogue/`)
+
+`Products`, `ProductCategories` and `Stock` pages, with shared types, constants and formatters in `catalogue.ts`. Its constants must match `ProductConstant` and `StockMovementConstant` on the backend.
+
+- `ProductFormDialog` edits a product, its options and its variants in one form. The variant table is derived from the options (every combination) minus the combinations removed by hand. Rows are keyed by the lower-cased values, so typed prices survive option edits. It saves in one multipart request; an edit is sent as `POST` with `_method=PUT`.
+- Backend field errors for rows come back as `product_variants.<i>.<field>`, where `<i>` is the row's position in the submitted list (the visible rows), and are shown under that cell.
+- Stock only changes through the Stock page (stock in, adjustment); quantities can be fractional (units like m or kg), so format them with `formatQty()`.
 
 ## Adding a new CRUD page
 
