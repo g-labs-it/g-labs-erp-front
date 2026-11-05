@@ -1,0 +1,314 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Loader2, Package, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import api from "@/lib/api";
+import { errorMessage, fieldErrors } from "@/lib/apiErrors";
+import PermissionGuard from "@/components/PermissionGuard";
+import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
+import {
+  EDITABLE_STATUSES,
+  ORDER_STATUSES,
+  ORDER_STATUS_STYLES,
+  Order,
+  PAYMENT_METHOD_COD,
+  PAYMENT_STATUS_STYLES,
+  STATUS_CANCELLED,
+  STATUS_CONFIRMED,
+  STATUS_DELIVERED,
+  STATUS_DISPATCHED,
+  STATUS_RETURNED,
+  STATUS_TRANSITIONS,
+  STOCK_HOLDING_STATUSES,
+  DISCOUNT_TYPE_PERCENTAGE,
+  formatDate,
+  formatDateTime,
+  itemTitle,
+} from "./orders";
+
+interface OrderDetailsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  orderId: number | null;
+  onEdit: (orderId: number) => void;
+  onChanged: () => void;
+}
+
+const ACTION_LABELS: Record<number, string> = {
+  [STATUS_CONFIRMED]: "Confirm",
+  [STATUS_DISPATCHED]: "Mark Dispatched",
+  [STATUS_DELIVERED]: "Mark Delivered",
+  [STATUS_CANCELLED]: "Cancel Order",
+  [STATUS_RETURNED]: "Mark Returned",
+};
+
+// What a move to the target status does to stock, shown before the user confirms
+function stockNote(fromStatus: number, toStatus: number): string | null {
+  const held = STOCK_HOLDING_STATUSES.includes(fromStatus);
+  const holds = STOCK_HOLDING_STATUSES.includes(toStatus);
+  if (!held && holds) return "The items will be taken out of stock.";
+  if (held && !holds) return "The items will be put back into stock.";
+  return null;
+}
+
+export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit, onChanged }: OrderDetailsDialogProps) {
+  const [order, setOrder] = useState<Order | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [targetStatus, setTargetStatus] = useState<number | null>(null);
+  const [remarks, setRemarks] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
+
+  const fetchOrder = async (id: number) => {
+    try {
+      setLoading(true);
+      const res = await api.get(`/orders/${id}`);
+      setOrder(res.data?.data);
+    } catch (err) {
+      console.error("Failed to load order", err);
+      toast.error(errorMessage(err, "Failed to load order"));
+      onOpenChange(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setTargetStatus(null);
+    setRemarks("");
+    if (open && orderId) fetchOrder(orderId);
+    else setOrder(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, orderId]);
+
+  const handleStatusChange = async () => {
+    if (!order || targetStatus === null) return;
+    try {
+      setStatusSaving(true);
+      await api.put(`/orders/${order.id}/status`, { status: targetStatus, remarks: remarks.trim() || null });
+      toast.success(`Order ${ORDER_STATUSES[targetStatus].toLowerCase()}`);
+      setTargetStatus(null);
+      setRemarks("");
+      fetchOrder(order.id);
+      onChanged();
+    } catch (err) {
+      console.error("Failed to update order status", err);
+      toast.error(Object.values(fieldErrors(err))[0] || errorMessage(err, "Failed to update order status"));
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  const nextStatuses = order ? STATUS_TRANSITIONS[order.status] || [] : [];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex flex-wrap items-center gap-3">
+            {order ? `Order ${order.code}` : "Order"}
+            {order && (
+              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ORDER_STATUS_STYLES[order.status] || ""}`}>
+                {order.status_label}
+              </span>
+            )}
+          </DialogTitle>
+        </DialogHeader>
+
+        {loading || !order ? (
+          <div className="py-16 text-center">
+            <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
+          </div>
+        ) : (
+          <div className="space-y-6 pt-2">
+            {/* Actions */}
+            {(nextStatuses.length > 0 || EDITABLE_STATUSES.includes(order.status)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <PermissionGuard requires="update order status">
+                  {nextStatuses.map((status) => (
+                    <Button
+                      key={status}
+                      size="sm"
+                      variant={status === STATUS_CANCELLED || status === STATUS_RETURNED ? "outline" : "default"}
+                      className={status === STATUS_CANCELLED || status === STATUS_RETURNED ? "text-red-600 hover:text-red-700" : ""}
+                      onClick={() => { setTargetStatus(status); setRemarks(""); }}
+                      disabled={statusSaving}
+                    >
+                      {ACTION_LABELS[status]}
+                    </Button>
+                  ))}
+                </PermissionGuard>
+                {EDITABLE_STATUSES.includes(order.status) && (
+                  <PermissionGuard requires="edit order">
+                    <Button size="sm" variant="outline" onClick={() => onEdit(order.id)}>
+                      <Pencil className="mr-1.5 h-4 w-4" /> Edit
+                    </Button>
+                  </PermissionGuard>
+                )}
+              </div>
+            )}
+
+            {targetStatus !== null && (
+              <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+                <p className="text-sm font-medium">
+                  Mark this order as <strong>{ORDER_STATUSES[targetStatus].toLowerCase()}</strong>?
+                  {stockNote(order.status, targetStatus) && (
+                    <span className="ml-1 font-normal text-muted-foreground">{stockNote(order.status, targetStatus)}</span>
+                  )}
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="status-remarks">Remarks</Label>
+                  <Textarea
+                    id="status-remarks"
+                    rows={2}
+                    placeholder={targetStatus === STATUS_CANCELLED ? "Why was it cancelled?" : "Optional"}
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setTargetStatus(null)} disabled={statusSaving}>
+                    Back
+                  </Button>
+                  <Button size="sm" onClick={handleStatusChange} disabled={statusSaving}>
+                    {statusSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                    {ACTION_LABELS[targetStatus]}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Customer and delivery */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div className="space-y-1 rounded-lg border border-border p-4">
+                <h3 className="mb-2 font-semibold">Deliver To</h3>
+                <div className="font-medium">{order.recipient_name}</div>
+                <div>
+                  {order.recipient_phone}
+                  {order.recipient_phone_other && <span className="text-muted-foreground"> / {order.recipient_phone_other}</span>}
+                </div>
+                <div className="whitespace-pre-line text-muted-foreground">{order.delivery_address}</div>
+                {order.city && <div className="text-muted-foreground">{order.city}</div>}
+                {order.delivery_date && (
+                  <div className="pt-1"><span className="text-muted-foreground">Deliver on:</span> {formatDate(order.delivery_date)}</div>
+                )}
+              </div>
+              <div className="space-y-1 rounded-lg border border-border p-4">
+                <h3 className="mb-2 font-semibold">Order</h3>
+                <div>
+                  <span className="text-muted-foreground">Customer:</span> {order.customer?.name}{" "}
+                  <span className="font-mono text-xs text-muted-foreground">{order.customer?.code}</span>
+                </div>
+                <div><span className="text-muted-foreground">Placed:</span> {formatDateTime(order.created_at)}</div>
+                {order.created_by && <div><span className="text-muted-foreground">By:</span> {order.created_by.name}</div>}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-muted-foreground">Payment:</span> {order.payment_method_label}
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${PAYMENT_STATUS_STYLES[order.payment_status] || ""}`}>
+                    {order.payment_status_label}
+                  </span>
+                </div>
+                {order.remarks && (
+                  <div className="pt-1"><span className="text-muted-foreground">Remarks:</span> {order.remarks}</div>
+                )}
+              </div>
+            </div>
+
+            {/* Items */}
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-muted/50 text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">PRODUCT</th>
+                    <th className="px-4 py-2 font-medium">PRICE</th>
+                    <th className="px-4 py-2 font-medium">QTY</th>
+                    <th className="px-4 py-2 font-medium">DISCOUNT</th>
+                    <th className="px-4 py-2 font-medium text-right">TOTAL</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(order.items || []).map((item) => (
+                    <tr key={item.id}>
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
+                            {item.product_variant?.image_url ? (
+                              <img src={item.product_variant.image_url} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <Package className="h-4 w-4 text-muted-foreground" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-medium">{itemTitle(item)}</div>
+                            <div className="text-xs text-muted-foreground font-mono">{item.sku}</div>
+                            {item.remarks && <div className="text-xs text-muted-foreground">{item.remarks}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {formatMoney(item.unit_price)}
+                        <div className="text-xs text-muted-foreground">{item.price_type_label}</div>
+                      </td>
+                      <td className="px-4 py-2">{formatQty(item.quantity)}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {Number(item.discount) > 0 ? (
+                          <>
+                            - {formatMoney(item.discount)}
+                            {item.discount_type === DISCOUNT_TYPE_PERCENTAGE && (
+                              <div className="text-xs text-muted-foreground">{Number(item.discount_value)}%</div>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-right whitespace-nowrap">{formatMoney(item.line_total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="ml-auto max-w-xs space-y-1 border-t border-border p-4 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Items total</span><span>{formatMoney(order.subtotal)}</span></div>
+                {Number(order.discount) > 0 && (
+                  <div className="flex justify-between"><span className="text-muted-foreground">Discount{order.discount_type === DISCOUNT_TYPE_PERCENTAGE ? ` (${Number(order.discount_value)}%)` : ""}</span><span>- {formatMoney(order.discount)}</span></div>
+                )}
+                <div className="flex justify-between"><span className="text-muted-foreground">Delivery fee</span><span>{formatMoney(order.delivery_fee)}</span></div>
+                <div className="flex justify-between border-t border-border pt-1 font-semibold"><span>Total</span><span>{formatMoney(order.total)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Paid</span><span>{formatMoney(order.paid_amount)}</span></div>
+                {order.payment_method === PAYMENT_METHOD_COD && (
+                  <div className="flex justify-between font-medium"><span>To collect</span><span>{formatMoney(order.cod_amount)}</span></div>
+                )}
+              </div>
+            </div>
+
+            {/* History */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">History</h3>
+              <ol className="space-y-3 border-l border-border pl-4">
+                {(order.status_histories || []).map((history) => (
+                  <li key={history.id} className="relative text-sm">
+                    <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary" />
+                    <div>
+                      <span className="font-medium">{history.to_status_label}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {formatDateTime(history.created_at)}
+                        {history.created_by && ` · ${history.created_by.name}`}
+                      </span>
+                    </div>
+                    {history.remarks && <div className="text-muted-foreground">{history.remarks}</div>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

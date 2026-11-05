@@ -31,7 +31,7 @@ Everything is wired in `src/App.tsx`:
   <ProtectedRoute>          (auth check, redirects to /login)
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
-        / (Dashboard)  /customers  /users  /roles  /permissions  /activity-logs
+        / (Dashboard)  /customers  /orders (/create, /:orderId/edit)  /users  /roles  /permissions  /activity-logs
         /products  /stock (view product)  /product-categories
         /settings            (any of: view tenant setting | view tenant integration)
       /profile               (any authenticated user, not permission-gated)
@@ -100,6 +100,15 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 - `ProductFormDialog` edits a product, its options and its variants in one form. The variant table is derived from the options (every combination) minus the combinations removed by hand. Rows are keyed by the lower-cased values, so typed prices survive option edits. It saves in one multipart request; an edit is sent as `POST` with `_method=PUT`.
 - Backend field errors for rows come back as `product_variants.<i>.<field>`, where `<i>` is the row's position in the submitted list (the visible rows), and are shown under that cell.
 - Stock only changes through the Stock page (stock in, adjustment); quantities can be fractional (units like m or kg), so format them with `formatQty()`.
+
+### Orders (`src/pages/orders/`)
+
+`Orders` (list with status tabs, search, payment and date filters), `OrderForm` (a full page at `/orders/create` and `/orders/:orderId/edit`, gated by `create order` / `edit order`; it sends you back to the list if the order is no longer editable), `NewCustomerDialog` (the order page's "New Customer" modal; it only collects the details, which are sent as `customer` with the order and saved with it, and server `customer.*` errors reopen it) and `OrderDetailsDialog` (items, totals, history and the status buttons). Types and constants are in `orders.ts`, and its constants and `STATUS_TRANSITIONS` must match `OrderConstant` on the backend.
+
+- The form picks a customer (or adds one inline) and products through `SearchPicker`, a debounced search box over `/customers` and `/product-variants`. Choosing a customer fills the delivery fields, which stay editable.
+- The product picker disables out-of-stock variants and ones already on the order. Each line and the order itself take a discount as Rs. or % (`DiscountInput` in `OrderForm.tsx`); the preview mirrors `OrderService::discountAmount()`.
+- Totals shown in the form are only a preview; the backend recalculates them. Row errors come back as `order_items.<i>.<field>`, where `<i>` is the row's position.
+- Edit and delete buttons only show for the statuses the backend allows (`EDITABLE_STATUSES`, `DELETABLE_STATUSES`). Status changes go through `PUT /orders/{id}/status` and are gated by `update order status`.
 
 ## Adding a new CRUD page
 
