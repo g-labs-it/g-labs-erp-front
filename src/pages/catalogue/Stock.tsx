@@ -233,39 +233,49 @@ export default function Stock() {
       {header}
 
       <Card className="p-0 shadow-[var(--shadow-soft)] overflow-hidden">
-        <form onSubmit={handleSearch} className="p-4 border-b border-border flex flex-wrap items-center gap-3 bg-muted/20">
-          <div className="relative flex-1 min-w-[250px] max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Filter by SKU, product code or name..."
-              className="pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+        <div className="p-4 border-b border-border bg-muted/20">
+          <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-4">
+            <div className="space-y-1.5 flex-1 min-w-[200px]">
+              <Label htmlFor="filter-search" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                SKU, Product Code or Name
+              </Label>
+              <Input
+                id="filter-search"
+                placeholder="Filter by SKU, product code or name..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
 
-          <select
-            value={typeFilter}
-            onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
-            className={`${selectClass} border-input w-[170px]`}
-          >
-            <option value="">All types</option>
-            {Object.entries(PRODUCT_TYPES).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
+            <div className="space-y-1.5 min-w-[180px]">
+              <Label htmlFor="filter-type" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Type
+              </Label>
+              <select
+                id="filter-type"
+                value={typeFilter}
+                onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+                className={`${selectClass} border-input`}
+              >
+                <option value="">All Types</option>
+                {Object.entries(PRODUCT_TYPES).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <Button type="submit" className="shadow-[var(--shadow-elegant)]">
-              <Search className="mr-1.5 h-4 w-4" /> Search
-            </Button>
-            {(search || typeFilter) && (
-              <Button type="button" variant="destructive" onClick={handleClearSearch}>
-                <X className="mr-1.5 h-4 w-4" /> Clear
+            <div className="flex items-center gap-2">
+              <Button type="submit" className="shadow-[var(--shadow-elegant)]">
+                <Search className="mr-1.5 h-4 w-4" /> Search
               </Button>
-            )}
-          </div>
-        </form>
+              {(search || typeFilter) && (
+                <Button type="button" variant="destructive" onClick={handleClearSearch}>
+                  <X className="mr-1.5 h-4 w-4" /> Clear
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
