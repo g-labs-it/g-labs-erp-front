@@ -1,16 +1,21 @@
 // Shared types, constants and helpers for the order pages.
 // Constants must match OrderConstant on the backend.
 
+// Numbered in the order an order moves through them, so listing them by value follows the flow
 export const STATUS_PENDING = 1;
 export const STATUS_CONFIRMED = 2;
-export const STATUS_DISPATCHED = 3;
-export const STATUS_DELIVERED = 4;
-export const STATUS_CANCELLED = 5;
-export const STATUS_RETURNED = 6;
+export const STATUS_IN_PRODUCTION = 3;
+export const STATUS_READY_TO_DISPATCH = 4;
+export const STATUS_DISPATCHED = 5;
+export const STATUS_DELIVERED = 6;
+export const STATUS_CANCELLED = 7;
+export const STATUS_RETURNED = 8;
 
 export const ORDER_STATUSES: Record<number, string> = {
   [STATUS_PENDING]: "Pending",
   [STATUS_CONFIRMED]: "Confirmed",
+  [STATUS_IN_PRODUCTION]: "In Production",
+  [STATUS_READY_TO_DISPATCH]: "Ready to Dispatch",
   [STATUS_DISPATCHED]: "Dispatched",
   [STATUS_DELIVERED]: "Delivered",
   [STATUS_CANCELLED]: "Cancelled",
@@ -20,6 +25,8 @@ export const ORDER_STATUSES: Record<number, string> = {
 export const ORDER_STATUS_STYLES: Record<number, string> = {
   [STATUS_PENDING]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
   [STATUS_CONFIRMED]: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+  [STATUS_IN_PRODUCTION]: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+  [STATUS_READY_TO_DISPATCH]: "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-400",
   [STATUS_DISPATCHED]: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
   [STATUS_DELIVERED]: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
   [STATUS_CANCELLED]: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
@@ -29,7 +36,9 @@ export const ORDER_STATUS_STYLES: Record<number, string> = {
 // Where an order may move next (OrderConstant::TRANSITIONS)
 export const STATUS_TRANSITIONS: Record<number, number[]> = {
   [STATUS_PENDING]: [STATUS_CONFIRMED, STATUS_CANCELLED],
-  [STATUS_CONFIRMED]: [STATUS_DISPATCHED, STATUS_CANCELLED],
+  [STATUS_CONFIRMED]: [STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH, STATUS_CANCELLED],
+  [STATUS_IN_PRODUCTION]: [STATUS_READY_TO_DISPATCH, STATUS_CANCELLED],
+  [STATUS_READY_TO_DISPATCH]: [STATUS_DISPATCHED, STATUS_CANCELLED],
   [STATUS_DISPATCHED]: [STATUS_DELIVERED, STATUS_RETURNED],
   [STATUS_DELIVERED]: [STATUS_RETURNED],
   [STATUS_CANCELLED]: [],
@@ -37,7 +46,13 @@ export const STATUS_TRANSITIONS: Record<number, number[]> = {
 };
 
 // Statuses whose items are out of stock (OrderConstant::STOCK_HOLDING_STATUSES)
-export const STOCK_HOLDING_STATUSES = [STATUS_CONFIRMED, STATUS_DISPATCHED, STATUS_DELIVERED];
+export const STOCK_HOLDING_STATUSES = [
+  STATUS_CONFIRMED,
+  STATUS_IN_PRODUCTION,
+  STATUS_READY_TO_DISPATCH,
+  STATUS_DISPATCHED,
+  STATUS_DELIVERED,
+];
 export const EDITABLE_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED];
 export const DELETABLE_STATUSES = [STATUS_PENDING, STATUS_CANCELLED];
 

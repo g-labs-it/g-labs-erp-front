@@ -25,6 +25,8 @@ import {
   STATUS_CONFIRMED,
   STATUS_DELIVERED,
   STATUS_DISPATCHED,
+  STATUS_IN_PRODUCTION,
+  STATUS_READY_TO_DISPATCH,
   STATUS_RETURNED,
   STATUS_TRANSITIONS,
   STOCK_HOLDING_STATUSES,
@@ -44,6 +46,8 @@ interface OrderDetailsDialogProps {
 
 const ACTION_LABELS: Record<number, string> = {
   [STATUS_CONFIRMED]: "Confirm",
+  [STATUS_IN_PRODUCTION]: "Start Production",
+  [STATUS_READY_TO_DISPATCH]: "Mark Ready to Dispatch",
   [STATUS_DISPATCHED]: "Mark Dispatched",
   [STATUS_DELIVERED]: "Mark Delivered",
   [STATUS_CANCELLED]: "Cancel Order",

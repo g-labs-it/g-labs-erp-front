@@ -13,6 +13,7 @@ import PermissionGuard from "@/components/PermissionGuard";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { ProductVariant, formatMoney, formatQty, selectClass, variantTitle } from "@/pages/catalogue/catalogue";
 import SearchPicker from "./SearchPicker";
+import ProductBrowsePicker from "./ProductBrowsePicker";
 import NewCustomerDialog from "./NewCustomerDialog";
 import {
   CustomerSummary,
@@ -168,6 +169,24 @@ function DiscountInput({ id, discountType, discountValue, onChange, size = "md",
   );
 }
 
+type ItemPickMode = "search" | "browse";
+
+const ITEM_PICK_MODES: { value: ItemPickMode; label: string; title: string }[] = [
+  { value: "search", label: "Search", title: "Search any item by name, code or SKU" },
+  { value: "browse", label: "By Product", title: "Pick a product, then its options" },
+];
+
+const ITEM_PICK_MODE_KEY = "orders.itemPickMode";
+
+// The last way of adding items the user chose, remembered in this browser only
+const savedItemPickMode = (): ItemPickMode => {
+  try {
+    return localStorage.getItem(ITEM_PICK_MODE_KEY) === "browse" ? "browse" : "search";
+  } catch {
+    return "search";
+  }
+};
+
 // Create and edit page for an order: /orders/create and /orders/:orderId/edit
 export default function OrderForm() {
   const params = useParams();
@@ -185,6 +204,7 @@ export default function OrderForm() {
   const [submitLoading, setSubmitLoading] = useState(false);
 
   const [isNewCustomerOpen, setIsNewCustomerOpen] = useState(false);
+  const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
   // A customer added in the modal; it is only created when the order is saved
   const [newCustomer, setNewCustomer] = useState<NewCustomer | null>(null);
 
@@ -350,6 +370,22 @@ export default function OrderForm() {
     setRows((current) => current.filter((row) => row.key !== key));
     // Row errors are keyed by position, so they no longer line up
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("order_items."))));
+  };
+
+  // Out-of-stock variants can't be added; nor can one already on the order
+  const unavailableReason = (variant: ProductVariant) => {
+    if (rows.some((row) => row.product_variant_id === variant.id)) return "Already added";
+    if (Number(variant.stock_quantity) <= 0) return "Out of stock";
+    return null;
+  };
+
+  const changeItemPickMode = (mode: ItemPickMode) => {
+    setItemPickMode(mode);
+    try {
+      localStorage.setItem(ITEM_PICK_MODE_KEY, mode);
+    } catch {
+      // Not remembered when storage is unavailable
+    }
   };
 
   const isCod = Number(form.payment_method) === PAYMENT_METHOD_COD;
@@ -645,7 +681,7 @@ export default function OrderForm() {
                 onChange={(e) => setForm({ ...form, delivery_date: e.target.value })}
                 className={errorClass("delivery_date")}
               />
-              <p className="text-xs text-muted-foreground">For gifts that must arrive on a set day.</p>
+              <p className="text-xs text-muted-foreground">For orders that must arrive on a set day.</p>
               {fieldError("delivery_date")}
             </div>
           </div>
@@ -655,42 +691,69 @@ export default function OrderForm() {
         <Card className="space-y-3 p-6 shadow-[var(--shadow-soft)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-semibold">Items <span className="text-red-500">*</span></h3>
-            <SearchPicker<ProductVariant>
-              id="order-item-search"
-              className="w-full md:w-[420px]"
-              placeholder="Add a product by name, code or SKU..."
-              search={searchVariants}
-              itemKey={(variant) => variant.id}
-              onSelect={addVariant}
-              // Out-of-stock variants can't be added; nor can one already on the order
-              isDisabled={(variant) =>
-                Number(variant.stock_quantity) <= 0 || rows.some((row) => row.product_variant_id === variant.id)
-              }
-              emptyText="No active products found."
-              renderItem={(variant) => (
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
-                    {variant.image_url ? (
-                      <img src={variant.image_url} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <Package className="h-3.5 w-3.5 text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{variantTitle(variant)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      <span className="font-mono">{variant.sku}</span> · {formatMoney(variant.selling_price)} ·{" "}
-                      {Number(variant.stock_quantity) <= 0 ? (
-                        <span className="font-medium text-red-600 dark:text-red-400">Out of stock</span>
+            <div
+              role="radiogroup"
+              aria-label="How to add items"
+              className="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5"
+            >
+              {ITEM_PICK_MODES.map((mode) => {
+                const active = itemPickMode === mode.value;
+                return (
+                  <button
+                    key={mode.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    title={mode.title}
+                    onClick={() => changeItemPickMode(mode.value)}
+                    className={`h-full rounded px-2.5 text-xs font-semibold transition-colors ${
+                      active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="max-w-2xl">
+            {itemPickMode === "browse" ? (
+              <ProductBrowsePicker unavailableReason={unavailableReason} onSelect={addVariant} />
+            ) : (
+              <SearchPicker<ProductVariant>
+                id="order-item-search"
+                placeholder="Add a product by name, code or SKU..."
+                search={searchVariants}
+                itemKey={(variant) => variant.id}
+                onSelect={addVariant}
+                isDisabled={(variant) => unavailableReason(variant) !== null}
+                emptyText="No active products found."
+                renderItem={(variant) => (
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
+                      {variant.image_url ? (
+                        <img src={variant.image_url} alt="" className="h-full w-full object-cover" />
                       ) : (
-                        <span>{formatQty(variant.stock_quantity)} in stock</span>
+                        <Package className="h-3.5 w-3.5 text-muted-foreground" />
                       )}
-                      {rows.some((row) => row.product_variant_id === variant.id) && <span> · Already added</span>}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{variantTitle(variant)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-mono">{variant.sku}</span> · {formatMoney(variant.selling_price)} ·{" "}
+                        {Number(variant.stock_quantity) <= 0 ? (
+                          <span className="font-medium text-red-600 dark:text-red-400">Out of stock</span>
+                        ) : (
+                          <span>{formatQty(variant.stock_quantity)} in stock</span>
+                        )}
+                        {rows.some((row) => row.product_variant_id === variant.id) && <span> · Already added</span>}
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
-            />
+                )}
+              />
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -833,6 +896,32 @@ export default function OrderForm() {
         <Card className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 shadow-[var(--shadow-soft)]">
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
+              {/* What changes the total first, then how it's paid */}
+              <div className="space-y-2">
+                <Label htmlFor="discount">Order Discount</Label>
+                <DiscountInput
+                  id="discount"
+                  discountType={form.discount_type}
+                  discountValue={form.discount_value}
+                  onChange={(changes) => setForm((f) => ({ ...f, ...changes }))}
+                  invalid={!!errors.discount_value}
+                />
+                {fieldError("discount_value")}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="delivery-fee">Delivery Fee</Label>
+                <Input
+                  id="delivery-fee"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={form.delivery_fee}
+                  onChange={(e) => setForm({ ...form, delivery_fee: e.target.value })}
+                  className={errorClass("delivery_fee")}
+                />
+                {fieldError("delivery_fee")}
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="payment-method">Payment <span className="text-red-500">*</span></Label>
                 <select
@@ -862,31 +951,6 @@ export default function OrderForm() {
                   {fieldError("paid_amount")}
                 </div>
               )}
-              <div className="space-y-2">
-                <Label htmlFor="discount">Order Discount</Label>
-                <DiscountInput
-                  id="discount"
-                  discountType={form.discount_type}
-                  discountValue={form.discount_value}
-                  onChange={(changes) => setForm((f) => ({ ...f, ...changes }))}
-                  invalid={!!errors.discount_value}
-                />
-                {fieldError("discount_value")}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="delivery-fee">Delivery Fee</Label>
-                <Input
-                  id="delivery-fee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={form.delivery_fee}
-                  onChange={(e) => setForm({ ...form, delivery_fee: e.target.value })}
-                  className={errorClass("delivery_fee")}
-                />
-                {fieldError("delivery_fee")}
-              </div>
             </div>
 
             <div className="space-y-2">
