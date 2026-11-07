@@ -22,6 +22,7 @@ import {
   DELIVERY_METHOD_PICKUP,
   DeliveryOption,
   DISCOUNT_TYPE_AMOUNT,
+  courierFee,
   DISCOUNT_TYPE_PERCENTAGE,
   EDITABLE_STATUSES,
   NewCustomer,
@@ -76,6 +77,9 @@ interface OrderForm {
   status: string;
 }
 
+// Most parcels are up to 1 kg, so a courier order starts there
+const DEFAULT_PACKAGE_WEIGHT = 1;
+
 const emptyForm: OrderForm = {
   customer: null,
   recipient_name: "",
@@ -89,7 +93,7 @@ const emptyForm: OrderForm = {
   discount_type: DISCOUNT_TYPE_AMOUNT,
   discount_value: "",
   delivery_fee: "",
-  package_weight: "",
+  package_weight: String(DEFAULT_PACKAGE_WEIGHT),
   paid_amount: "",
   remarks: "",
   status: String(STATUS_CONFIRMED),
@@ -229,6 +233,13 @@ export default function OrderForm() {
         toast.error(errorMessage(err, "Failed to load delivery options"));
       });
   }, [tenantId]);
+
+  // A new courier order starts with the fee for the default weight, once the rates are in
+  useEffect(() => {
+    if (orderId) return;
+    setForm((f) => withCourierFee(f));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliveryOptions, orderId]);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -412,14 +423,27 @@ export default function OrderForm() {
     }
   };
 
+  // Fills an empty courier delivery fee from the package weight (1 kg when none is set)
+  const withCourierFee = (f: OrderForm): OrderForm => {
+    const option = deliveryOptions.find((o) => o.value === f.delivery_method && o.is_courier);
+    if (!option || option.first_kg_fee === undefined || option.additional_kg_fee === undefined) return f;
+    if (f.delivery_fee.trim() !== "") return f;
+    const weight = toNumber(f.package_weight) || DEFAULT_PACKAGE_WEIGHT;
+    return {
+      ...f,
+      package_weight: String(weight),
+      delivery_fee: String(courierFee(weight, option.first_kg_fee, option.additional_kg_fee)),
+    };
+  };
+
   const changeDeliveryMethod = (deliveryMethod: number) => {
     setForm((f) => {
       if (deliveryMethod === DELIVERY_METHOD_PICKUP) return { ...f, delivery_method: deliveryMethod, delivery_fee: "" };
-      return { ...f, delivery_method: deliveryMethod };
+      return withCourierFee({ ...f, delivery_method: deliveryMethod });
     });
     setErrors((e) => {
       const next = { ...e };
-      ["delivery_address", "package_weight", "delivery_method"].forEach((key) => delete next[key]);
+      ["delivery_address", "city", "package_weight", "delivery_method"].forEach((key) => delete next[key]);
       return next;
     });
   };
@@ -448,6 +472,7 @@ export default function OrderForm() {
     if (!form.recipient_name.trim()) next.recipient_name = "The recipient name is required.";
     if (!form.recipient_phone.trim()) next.recipient_phone = "The phone number is required.";
     if (!isPickup && !form.delivery_address.trim()) next.delivery_address = "The delivery address is required for courier orders.";
+    if (!isPickup && !form.city.trim()) next.city = "The city is required for courier orders.";
     if (!isPickup && form.delivery_fee.trim() === "") next.delivery_fee = "Enter the delivery fee, or work it out from the weight.";
     if (!isPickup && toNumber(form.delivery_fee) < 0) next.delivery_fee = "The delivery fee can't be negative.";
     if (rows.length === 0) next.order_items = "Add at least one item.";
@@ -750,13 +775,14 @@ export default function OrderForm() {
               {fieldError("delivery_address")}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="city">City</Label>
+              <Label htmlFor="city">City {!isPickup && <span className="text-red-500">*</span>}</Label>
               <Input
                 id="city"
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
                 className={errorClass("city")}
               />
+              {fieldError("city")}
             </div>
             <div className="space-y-2">
               <Label htmlFor="delivery-date">{isPickup ? "Collect On" : "Deliver On"}</Label>
@@ -1152,7 +1178,7 @@ export default function OrderForm() {
           courierName={courier.label}
           firstKgFee={courier.first_kg_fee!}
           additionalKgFee={courier.additional_kg_fee!}
-          initialWeight={form.package_weight}
+          initialWeight={form.package_weight || String(DEFAULT_PACKAGE_WEIGHT)}
           onApply={(weight, fee) => {
             setForm((f) => ({ ...f, package_weight: String(weight), delivery_fee: String(fee) }));
             setErrors((current) => ({ ...current, delivery_fee: "" }));

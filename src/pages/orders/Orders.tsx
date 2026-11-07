@@ -217,11 +217,11 @@ export default function Orders() {
           <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-4">
             <div className="space-y-1.5 flex-1 min-w-[200px]">
               <Label htmlFor="filter-search" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Order Code, Customer or Phone
+                Order Code, Waybill, Customer or Phone
               </Label>
               <Input
                 id="filter-search"
-                placeholder="Filter by order code, customer or phone..."
+                placeholder="Filter by order code, waybill, customer or phone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -340,6 +340,9 @@ export default function Orders() {
                         {order.code}
                       </button>
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
+                      {order.courier_waybill && (
+                        <div className="font-mono text-xs text-muted-foreground" title="Courier waybill">{order.courier_waybill}</div>
+                      )}
                       {order.delivery_method === DELIVERY_METHOD_PICKUP && (
                         <span className="mt-1 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                           Store Pickup

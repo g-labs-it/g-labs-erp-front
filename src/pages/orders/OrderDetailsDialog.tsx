@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Package, Pencil } from "lucide-react";
+import { Loader2, Package, Pencil, Truck } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -28,6 +28,7 @@ import {
   STATUS_IN_PRODUCTION,
   STATUS_READY_TO_DISPATCH,
   STATUS_RETURNED,
+  COURIER_BOOKABLE_STATUSES,
   DELIVERY_METHOD_PICKUP,
   STOCK_HOLDING_STATUSES,
   DISCOUNT_TYPE_PERCENTAGE,
@@ -77,6 +78,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
   const [targetStatus, setTargetStatus] = useState<number | null>(null);
   const [remarks, setRemarks] = useState("");
   const [statusSaving, setStatusSaving] = useState(false);
+  const [booking, setBooking] = useState(false);
 
   const fetchOrder = async (id: number) => {
     try {
@@ -118,7 +120,24 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
     }
   };
 
+  const bookCourier = async () => {
+    if (!order) return;
+    try {
+      setBooking(true);
+      const res = await api.post(`/orders/${order.id}/book-courier`);
+      toast.success(`Booked with ${order.delivery_method_label}. Waybill ${res.data?.data?.courier_waybill}`);
+      fetchOrder(order.id);
+      onChanged();
+    } catch (err) {
+      console.error("Failed to book the courier", err);
+      toast.error(Object.values(fieldErrors(err))[0] || errorMessage(err, "Failed to book the courier"));
+    } finally {
+      setBooking(false);
+    }
+  };
+
   const nextStatuses = order ? transitionsFor(order.status, order.delivery_method) : [];
+  const isCourierOrder = order ? order.delivery_method !== DELIVERY_METHOD_PICKUP : false;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -177,6 +196,11 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                   {stockNote(order.status, targetStatus) && (
                     <span className="ml-1 font-normal text-muted-foreground">{stockNote(order.status, targetStatus)}</span>
                   )}
+                  {targetStatus === STATUS_DISPATCHED && isCourierOrder && !order.courier_waybill && (
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      If {order.delivery_method_label} is connected, the parcel is booked with it first.
+                    </span>
+                  )}
                 </p>
                 <div className="space-y-2">
                   <Label htmlFor="status-remarks">Remarks</Label>
@@ -220,6 +244,29 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                 {order.city && <div className="text-muted-foreground">{order.city}</div>}
                 {order.package_weight && (
                   <div className="pt-1"><span className="text-muted-foreground">Package weight:</span> {formatQty(order.package_weight)} kg</div>
+                )}
+                {isCourierOrder && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/30 px-3 py-2">
+                    {order.courier_waybill ? (
+                      <div>
+                        <span className="text-muted-foreground">Waybill:</span>{" "}
+                        <span className="font-mono font-medium">{order.courier_waybill}</span>
+                        {order.courier_booked_at && (
+                          <div className="text-xs text-muted-foreground">Booked {formatDateTime(order.courier_booked_at)}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">Not booked with the courier yet.</span>
+                    )}
+                    {!order.courier_waybill && COURIER_BOOKABLE_STATUSES.includes(order.status) && (
+                      <PermissionGuard requires="update order status">
+                        <Button size="sm" variant="outline" onClick={bookCourier} disabled={booking}>
+                          {booking ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Truck className="mr-1.5 h-4 w-4" />}
+                          Book with {order.delivery_method_label}
+                        </Button>
+                      </PermissionGuard>
+                    )}
+                  </div>
                 )}
                 {order.delivery_date && (
                   <div className="pt-1">

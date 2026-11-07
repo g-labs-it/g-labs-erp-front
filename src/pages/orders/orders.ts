@@ -63,6 +63,8 @@ export const STOCK_HOLDING_STATUSES = [
   STATUS_DISPATCHED,
   STATUS_DELIVERED,
 ];
+// Statuses in which a courier order can be booked (OrderConstant::COURIER_BOOKABLE_STATUSES)
+export const COURIER_BOOKABLE_STATUSES = [STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH];
 export const EDITABLE_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED];
 export const DELETABLE_STATUSES = [STATUS_PENDING, STATUS_CANCELLED];
 
@@ -190,6 +192,8 @@ export interface Order {
   delivery_method: number;
   delivery_method_label: string;
   package_weight: string | null;
+  courier_waybill: string | null;
+  courier_booked_at: string | null;
   recipient_name: string;
   recipient_phone: string;
   recipient_phone_other: string | null;
