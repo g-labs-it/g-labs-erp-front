@@ -28,10 +28,11 @@ import {
   STATUS_IN_PRODUCTION,
   STATUS_READY_TO_DISPATCH,
   STATUS_RETURNED,
-  STATUS_TRANSITIONS,
+  DELIVERY_METHOD_PICKUP,
   STOCK_HOLDING_STATUSES,
   DISCOUNT_TYPE_PERCENTAGE,
   formatDate,
+  transitionsFor,
   formatDateTime,
   itemTitle,
 } from "./orders";
@@ -53,6 +54,13 @@ const ACTION_LABELS: Record<number, string> = {
   [STATUS_CANCELLED]: "Cancel Order",
   [STATUS_RETURNED]: "Mark Returned",
 };
+
+// A collected order is "collected" rather than "delivered"
+const isCollected = (deliveryMethod: number, status: number) =>
+  deliveryMethod === DELIVERY_METHOD_PICKUP && status === STATUS_DELIVERED;
+
+const actionLabel = (deliveryMethod: number, status: number) =>
+  isCollected(deliveryMethod, status) ? "Mark Collected" : ACTION_LABELS[status];
 
 // What a move to the target status does to stock, shown before the user confirms
 function stockNote(fromStatus: number, toStatus: number): string | null {
@@ -110,7 +118,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
     }
   };
 
-  const nextStatuses = order ? STATUS_TRANSITIONS[order.status] || [] : [];
+  const nextStatuses = order ? transitionsFor(order.status, order.delivery_method) : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -145,7 +153,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                       onClick={() => { setTargetStatus(status); setRemarks(""); }}
                       disabled={statusSaving}
                     >
-                      {ACTION_LABELS[status]}
+                      {actionLabel(order.delivery_method, status)}
                     </Button>
                   ))}
                 </PermissionGuard>
@@ -162,7 +170,10 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
             {targetStatus !== null && (
               <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
                 <p className="text-sm font-medium">
-                  Mark this order as <strong>{ORDER_STATUSES[targetStatus].toLowerCase()}</strong>?
+                  Mark this order as{" "}
+                  <strong>
+                    {isCollected(order.delivery_method, targetStatus) ? "collected" : ORDER_STATUSES[targetStatus].toLowerCase()}
+                  </strong>?
                   {stockNote(order.status, targetStatus) && (
                     <span className="ml-1 font-normal text-muted-foreground">{stockNote(order.status, targetStatus)}</span>
                   )}
@@ -183,7 +194,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                   </Button>
                   <Button size="sm" onClick={handleStatusChange} disabled={statusSaving}>
                     {statusSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                    {ACTION_LABELS[targetStatus]}
+                    {actionLabel(order.delivery_method, targetStatus)}
                   </Button>
                 </div>
               </div>
@@ -192,16 +203,31 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
             {/* Customer and delivery */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
               <div className="space-y-1 rounded-lg border border-border p-4">
-                <h3 className="mb-2 font-semibold">Deliver To</h3>
+                <h3 className="mb-2 flex items-center justify-between gap-2 font-semibold">
+                  {order.delivery_method === DELIVERY_METHOD_PICKUP ? "Collected By" : "Deliver To"}
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    {order.delivery_method_label}
+                  </span>
+                </h3>
                 <div className="font-medium">{order.recipient_name}</div>
                 <div>
                   {order.recipient_phone}
                   {order.recipient_phone_other && <span className="text-muted-foreground"> / {order.recipient_phone_other}</span>}
                 </div>
-                <div className="whitespace-pre-line text-muted-foreground">{order.delivery_address}</div>
+                {order.delivery_address && (
+                  <div className="whitespace-pre-line text-muted-foreground">{order.delivery_address}</div>
+                )}
                 {order.city && <div className="text-muted-foreground">{order.city}</div>}
+                {order.package_weight && (
+                  <div className="pt-1"><span className="text-muted-foreground">Package weight:</span> {formatQty(order.package_weight)} kg</div>
+                )}
                 {order.delivery_date && (
-                  <div className="pt-1"><span className="text-muted-foreground">Deliver on:</span> {formatDate(order.delivery_date)}</div>
+                  <div className="pt-1">
+                    <span className="text-muted-foreground">
+                      {order.delivery_method === DELIVERY_METHOD_PICKUP ? "Collect on:" : "Deliver on:"}
+                    </span>{" "}
+                    {formatDate(order.delivery_date)}
+                  </div>
                 )}
               </div>
               <div className="space-y-1 rounded-lg border border-border p-4">

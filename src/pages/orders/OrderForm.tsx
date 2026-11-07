@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Building2, Loader2, Package, Pencil, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Building2, Calculator, Loader2, Package, Pencil, Store, Trash2, Truck, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -15,8 +15,12 @@ import { ProductVariant, formatMoney, formatQty, selectClass, variantTitle } fro
 import SearchPicker from "./SearchPicker";
 import ProductBrowsePicker from "./ProductBrowsePicker";
 import NewCustomerDialog from "./NewCustomerDialog";
+import CourierFeeDialog from "./CourierFeeDialog";
 import {
   CustomerSummary,
+  DELIVERY_METHOD_FARDAR,
+  DELIVERY_METHOD_PICKUP,
+  DeliveryOption,
   DISCOUNT_TYPE_AMOUNT,
   DISCOUNT_TYPE_PERCENTAGE,
   EDITABLE_STATUSES,
@@ -58,6 +62,7 @@ interface OrderForm {
   recipient_name: string;
   recipient_phone: string;
   recipient_phone_other: string;
+  delivery_method: number;
   delivery_address: string;
   city: string;
   delivery_date: string;
@@ -65,6 +70,7 @@ interface OrderForm {
   discount_type: number;
   discount_value: string;
   delivery_fee: string;
+  package_weight: string;
   paid_amount: string;
   remarks: string;
   status: string;
@@ -75,6 +81,7 @@ const emptyForm: OrderForm = {
   recipient_name: "",
   recipient_phone: "",
   recipient_phone_other: "",
+  delivery_method: DELIVERY_METHOD_FARDAR,
   delivery_address: "",
   city: "",
   delivery_date: "",
@@ -82,6 +89,7 @@ const emptyForm: OrderForm = {
   discount_type: DISCOUNT_TYPE_AMOUNT,
   discount_value: "",
   delivery_fee: "",
+  package_weight: "",
   paid_amount: "",
   remarks: "",
   status: String(STATUS_CONFIRMED),
@@ -207,6 +215,20 @@ export default function OrderForm() {
   const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
   // A customer added in the modal; it is only created when the order is saved
   const [newCustomer, setNewCustomer] = useState<NewCustomer | null>(null);
+  // Fardar Express and store pickup, with Fardar's fee rates
+  const [deliveryOptions, setDeliveryOptions] = useState<DeliveryOption[]>([]);
+  const [isCourierFeeOpen, setIsCourierFeeOpen] = useState(false);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    api
+      .get("/orders/delivery-options")
+      .then((res) => setDeliveryOptions(res.data?.data || []))
+      .catch((err) => {
+        console.error("Failed to load delivery options", err);
+        toast.error(errorMessage(err, "Failed to load delivery options"));
+      });
+  }, [tenantId]);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -237,13 +259,15 @@ export default function OrderForm() {
           recipient_name: order.recipient_name,
           recipient_phone: order.recipient_phone,
           recipient_phone_other: order.recipient_phone_other || "",
-          delivery_address: order.delivery_address,
+          delivery_method: order.delivery_method,
+          delivery_address: order.delivery_address || "",
           city: order.city || "",
           delivery_date: order.delivery_date || "",
           payment_method: String(order.payment_method),
           discount_type: order.discount_type,
           discount_value: Number(order.discount_value) ? String(Number(order.discount_value)) : "",
           delivery_fee: Number(order.delivery_fee) ? String(Number(order.delivery_fee)) : "",
+          package_weight: order.package_weight ? String(Number(order.package_weight)) : "",
           paid_amount: order.payment_method === PAYMENT_METHOD_COD && Number(order.paid_amount)
             ? String(Number(order.paid_amount))
             : "",
@@ -388,13 +412,29 @@ export default function OrderForm() {
     }
   };
 
+  const changeDeliveryMethod = (deliveryMethod: number) => {
+    setForm((f) => {
+      if (deliveryMethod === DELIVERY_METHOD_PICKUP) return { ...f, delivery_method: deliveryMethod, delivery_fee: "" };
+      return { ...f, delivery_method: deliveryMethod };
+    });
+    setErrors((e) => {
+      const next = { ...e };
+      ["delivery_address", "package_weight", "delivery_method"].forEach((key) => delete next[key]);
+      return next;
+    });
+  };
+
   const isCod = Number(form.payment_method) === PAYMENT_METHOD_COD;
   const lineGross = (row: ItemRow) => round2(toNumber(row.unit_price) * toNumber(row.quantity));
   const lineDiscount = (row: ItemRow) => discountAmount(row.discount_type, row.discount_value, lineGross(row));
   const lineTotal = (row: ItemRow) => round2(lineGross(row) - lineDiscount(row));
   const subtotal = round2(rows.reduce((sum, row) => sum + lineTotal(row), 0));
   const discount = discountAmount(form.discount_type, form.discount_value, subtotal);
-  const deliveryFee = toNumber(form.delivery_fee);
+  const isPickup = form.delivery_method === DELIVERY_METHOD_PICKUP;
+  const courier = deliveryOptions.find((option) => option.value === form.delivery_method && option.is_courier);
+  const hasCourierRates = courier?.first_kg_fee !== undefined && courier?.additional_kg_fee !== undefined;
+  const packageWeight = toNumber(form.package_weight);
+  const deliveryFee = isPickup ? 0 : toNumber(form.delivery_fee);
   const total = round2(subtotal - discount + deliveryFee);
   const paid = isCod ? toNumber(form.paid_amount) : total;
   const codAmount = isCod ? round2(total - paid) : 0;
@@ -407,7 +447,9 @@ export default function OrderForm() {
     if (!form.customer && !newCustomer) next.customer_id = "Select or add a customer.";
     if (!form.recipient_name.trim()) next.recipient_name = "The recipient name is required.";
     if (!form.recipient_phone.trim()) next.recipient_phone = "The phone number is required.";
-    if (!form.delivery_address.trim()) next.delivery_address = "The delivery address is required.";
+    if (!isPickup && !form.delivery_address.trim()) next.delivery_address = "The delivery address is required for courier orders.";
+    if (!isPickup && form.delivery_fee.trim() === "") next.delivery_fee = "Enter the delivery fee, or work it out from the weight.";
+    if (!isPickup && toNumber(form.delivery_fee) < 0) next.delivery_fee = "The delivery fee can't be negative.";
     if (rows.length === 0) next.order_items = "Add at least one item.";
     rows.forEach((row, i) => {
       if (row.unit_price === "" || toNumber(row.unit_price) < 0) next[`order_items.${i}.unit_price`] = "Enter a price.";
@@ -447,7 +489,9 @@ export default function OrderForm() {
       recipient_name: form.recipient_name.trim(),
       recipient_phone: form.recipient_phone.trim(),
       recipient_phone_other: form.recipient_phone_other.trim() || null,
-      delivery_address: form.delivery_address.trim(),
+      delivery_method: form.delivery_method,
+      delivery_address: form.delivery_address.trim() || null,
+      package_weight: !isPickup && packageWeight > 0 ? packageWeight : null,
       city: form.city.trim() || null,
       delivery_date: form.delivery_date || null,
       payment_method: Number(form.payment_method),
@@ -621,6 +665,46 @@ export default function OrderForm() {
 
           {/* Delivery details */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+            <div className="space-y-2 md:col-span-3">
+              <Label>Delivery Method <span className="text-red-500">*</span></Label>
+              <div role="radiogroup" aria-label="Delivery method" className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:max-w-xl">
+                {[
+                  {
+                    value: DELIVERY_METHOD_FARDAR,
+                    label: deliveryOptions.find((option) => option.value === DELIVERY_METHOD_FARDAR)?.label || "Fardar Express",
+                    hint: "Sent by courier to the address",
+                    icon: Truck,
+                  },
+                  {
+                    value: DELIVERY_METHOD_PICKUP,
+                    label: deliveryOptions.find((option) => option.value === DELIVERY_METHOD_PICKUP)?.label || "Store Pickup",
+                    hint: "The customer collects it from the shop",
+                    icon: Store,
+                  },
+                ].map((method) => {
+                  const active = form.delivery_method === method.value;
+                  return (
+                    <button
+                      key={method.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => changeDeliveryMethod(method.value)}
+                      className={`flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
+                        active ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-input hover:bg-muted/50"
+                      }`}
+                    >
+                      <method.icon className={`h-5 w-5 shrink-0 ${active ? "text-primary" : "text-muted-foreground"}`} />
+                      <span>
+                        <span className="block text-sm font-medium">{method.label}</span>
+                        <span className="block text-xs text-muted-foreground">{method.hint}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {fieldError("delivery_method")}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="recipient-name">Recipient Name <span className="text-red-500">*</span></Label>
               <Input
@@ -653,7 +737,9 @@ export default function OrderForm() {
               {fieldError("recipient_phone_other")}
             </div>
             <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="delivery-address">Delivery Address <span className="text-red-500">*</span></Label>
+              <Label htmlFor="delivery-address">
+                Delivery Address {!isPickup && <span className="text-red-500">*</span>}
+              </Label>
               <Textarea
                 id="delivery-address"
                 rows={2}
@@ -673,7 +759,7 @@ export default function OrderForm() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="delivery-date">Deliver On</Label>
+              <Label htmlFor="delivery-date">{isPickup ? "Collect On" : "Deliver On"}</Label>
               <Input
                 id="delivery-date"
                 type="date"
@@ -681,7 +767,9 @@ export default function OrderForm() {
                 onChange={(e) => setForm({ ...form, delivery_date: e.target.value })}
                 className={errorClass("delivery_date")}
               />
-              <p className="text-xs text-muted-foreground">For orders that must arrive on a set day.</p>
+              <p className="text-xs text-muted-foreground">
+                {isPickup ? "When the customer will come to collect it." : "For orders that must arrive on a set day."}
+              </p>
               {fieldError("delivery_date")}
             </div>
           </div>
@@ -909,18 +997,40 @@ export default function OrderForm() {
                 {fieldError("discount_value")}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="delivery-fee">Delivery Fee</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="delivery-fee">
+                    Delivery Fee {!isPickup && <span className="text-red-500">*</span>}
+                  </Label>
+                  {!isPickup && hasCourierRates && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCourierFeeOpen(true)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      title="Work out the courier fee from the package weight"
+                    >
+                      <Calculator className="h-3.5 w-3.5" /> Calculate
+                    </button>
+                  )}
+                </div>
                 <Input
                   id="delivery-fee"
                   type="number"
                   min="0"
                   step="0.01"
                   placeholder="0.00"
-                  value={form.delivery_fee}
-                  onChange={(e) => setForm({ ...form, delivery_fee: e.target.value })}
+                  disabled={isPickup}
+                  value={isPickup ? "" : form.delivery_fee}
+                  onChange={(e) => {
+                    setForm({ ...form, delivery_fee: e.target.value });
+                    if (errors.delivery_fee) setErrors((current) => ({ ...current, delivery_fee: "" }));
+                  }}
                   className={errorClass("delivery_fee")}
                 />
-                {fieldError("delivery_fee")}
+                {fieldError("delivery_fee") || (isPickup ? (
+                  <p className="text-xs text-muted-foreground">No delivery fee for store pickup.</p>
+                ) : packageWeight > 0 ? (
+                  <p className="text-xs text-muted-foreground">Package weight: {packageWeight} kg</p>
+                ) : null)}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="payment-method">Payment <span className="text-red-500">*</span></Label>
@@ -1034,6 +1144,21 @@ export default function OrderForm() {
           </Button>
         </div>
       </form>
+
+      {courier && hasCourierRates && (
+        <CourierFeeDialog
+          open={isCourierFeeOpen}
+          onOpenChange={setIsCourierFeeOpen}
+          courierName={courier.label}
+          firstKgFee={courier.first_kg_fee!}
+          additionalKgFee={courier.additional_kg_fee!}
+          initialWeight={form.package_weight}
+          onApply={(weight, fee) => {
+            setForm((f) => ({ ...f, package_weight: String(weight), delivery_fee: String(fee) }));
+            setErrors((current) => ({ ...current, delivery_fee: "" }));
+          }}
+        />
+      )}
 
       <NewCustomerDialog
         open={isNewCustomerOpen}

@@ -24,6 +24,8 @@ import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "./OrderDetailsDialog";
 import {
   DELETABLE_STATUSES,
+  DELIVERY_METHODS,
+  DELIVERY_METHOD_PICKUP,
   EDITABLE_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_STYLES,
@@ -46,6 +48,7 @@ export default function Orders() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
+  const [deliveryFilter, setDeliveryFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -68,7 +71,7 @@ export default function Orders() {
     }
     fetchOrders({ page: currentPage, per_page: perPage });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, perPage, tenantId, statusFilter, paymentFilter, dateFrom, dateTo]);
+  }, [currentPage, perPage, tenantId, statusFilter, paymentFilter, deliveryFilter, dateFrom, dateTo]);
 
   const fetchOrders = async (filters: { search?: string; page?: number; per_page?: number }) => {
     try {
@@ -78,6 +81,7 @@ export default function Orders() {
       if (term) params.search = term;
       if (statusFilter) params.status = statusFilter;
       if (paymentFilter) params.payment_method = paymentFilter;
+      if (deliveryFilter) params.delivery_method = deliveryFilter;
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo) params.date_to = dateTo;
       if (filters.page) params.page = filters.page;
@@ -121,15 +125,16 @@ export default function Orders() {
     fetchOrders({ page: 1, per_page: perPage });
   };
 
-  const hasFilters = search || paymentFilter || dateFrom || dateTo;
+  const hasFilters = search || paymentFilter || deliveryFilter || dateFrom || dateTo;
 
   const handleClearSearch = () => {
     setSearch("");
     setPaymentFilter("");
+    setDeliveryFilter("");
     setDateFrom("");
     setDateTo("");
     setCurrentPage(1);
-    if (!paymentFilter && !dateFrom && !dateTo) fetchOrders({ search: "", page: 1, per_page: perPage });
+    if (!paymentFilter && !deliveryFilter && !dateFrom && !dateTo) fetchOrders({ search: "", page: 1, per_page: perPage });
   };
 
   const refetch = () => fetchOrders({ page: currentPage, per_page: perPage });
@@ -220,6 +225,23 @@ export default function Orders() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+            </div>
+
+            <div className="space-y-1.5 min-w-[150px]">
+              <Label htmlFor="filter-delivery" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Delivery
+              </Label>
+              <select
+                id="filter-delivery"
+                value={deliveryFilter}
+                onChange={(e) => { setDeliveryFilter(e.target.value); setCurrentPage(1); }}
+                className={`${selectClass} border-input`}
+              >
+                <option value="">All Deliveries</option>
+                {Object.entries(DELIVERY_METHODS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-1.5 min-w-[150px]">
@@ -318,6 +340,11 @@ export default function Orders() {
                         {order.code}
                       </button>
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
+                      {order.delivery_method === DELIVERY_METHOD_PICKUP && (
+                        <span className="mt-1 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                          Store Pickup
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{order.recipient_name}</div>

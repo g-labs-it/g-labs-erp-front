@@ -45,6 +45,16 @@ export const STATUS_TRANSITIONS: Record<number, number[]> = {
   [STATUS_RETURNED]: [],
 };
 
+// Where an order may move next (OrderConstant::transitionsFor): a collected order goes from
+// ready straight to delivered, skipping the courier
+export function transitionsFor(status: number, deliveryMethod: number): number[] {
+  const next = STATUS_TRANSITIONS[status] || [];
+  if (deliveryMethod === DELIVERY_METHOD_PICKUP && status === STATUS_READY_TO_DISPATCH) {
+    return next.map((nextStatus) => (nextStatus === STATUS_DISPATCHED ? STATUS_DELIVERED : nextStatus));
+  }
+  return next;
+}
+
 // Statuses whose items are out of stock (OrderConstant::STOCK_HOLDING_STATUSES)
 export const STOCK_HOLDING_STATUSES = [
   STATUS_CONFIRMED,
@@ -55,6 +65,33 @@ export const STOCK_HOLDING_STATUSES = [
 ];
 export const EDITABLE_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED];
 export const DELETABLE_STATUSES = [STATUS_PENDING, STATUS_CANCELLED];
+
+// Must match OrderConstant::DELIVERY_METHODS
+export const DELIVERY_METHOD_FARDAR = 1;
+export const DELIVERY_METHOD_PICKUP = 2;
+
+export const DELIVERY_METHODS: Record<number, string> = {
+  [DELIVERY_METHOD_FARDAR]: "Fardar Express",
+  [DELIVERY_METHOD_PICKUP]: "Store Pickup",
+};
+
+// A delivery method as GET /orders/delivery-options returns it; couriers carry their fee rates
+export interface DeliveryOption {
+  value: number;
+  label: string;
+  is_courier: boolean;
+  is_connected?: boolean;
+  first_kg_fee?: number;
+  additional_kg_fee?: number;
+}
+
+// Courier fee: the first kg, then each started kg after it (1.2 kg is charged as 2 kg).
+// Anything up to 1 kg is charged as 1 kg.
+export function courierFee(weight: number, firstKgFee: number, additionalKgFee: number): number {
+  if (!(weight > 0)) return 0;
+  const extraKgs = Math.max(0, Math.ceil(Math.round(weight * 1000) / 1000) - 1);
+  return Math.round((firstKgFee + extraKgs * additionalKgFee) * 100) / 100;
+}
 
 export const PAYMENT_METHOD_COD = 1;
 export const PAYMENT_METHOD_PREPAID = 2;
@@ -150,10 +187,13 @@ export interface Order {
   customer_id: number;
   status: number;
   status_label: string;
+  delivery_method: number;
+  delivery_method_label: string;
+  package_weight: string | null;
   recipient_name: string;
   recipient_phone: string;
   recipient_phone_other: string | null;
-  delivery_address: string;
+  delivery_address: string | null;
   city: string | null;
   delivery_date: string | null;
   payment_method: number;
