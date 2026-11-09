@@ -80,7 +80,8 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### UI components
 
 - `src/components/ui/` — shadcn/ui primitives (Radix-based), generated per `components.json`. Treat as vendored: prefer composing/wrapping over editing generated files directly.
-- `src/components/` — app components (`StatusBadge`, `PermissionGuard`, `PermissionRoute`, `ProtectedRoute`, `NavLink`, `PwaUpdatePrompt`) and `src/components/layout/` for the app shell (`AppLayout`, `AppSidebar`).
+- `src/components/` — app components (`StatusBadge`, `PermissionGuard`, `PermissionRoute`, `ProtectedRoute`, `NavLink`, `PwaUpdatePrompt`, `CityInput`) and `src/components/layout/` for the app shell (`AppLayout`, `AppSidebar`).
+- `CityInput` is the city field for addresses (orders, customers): it searches `GET /cities?search=` as you type (debounced; up to 10 matches) and suggests them, but any text is allowed.
 - `src/pages/` — route-level views; each CRUD page (`Users`, `Roles`, `Permissions`) is self-contained (list, search, add/edit dialogs, delete confirm).
 - Icons from `lucide-react`; toasts via `sonner`; forms use `react-hook-form` + `zod` where validated; PDF export via `jspdf` + `jspdf-autotable`.
 - Path alias `@/*` → `src/*` (see `vite.config.ts` / `vitest.config.ts` / `tsconfig.*.json`) — always import via `@/...`, not relative `../../` chains.

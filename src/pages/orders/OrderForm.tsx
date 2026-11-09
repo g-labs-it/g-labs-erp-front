@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import CityInput from "@/components/CityInput";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Building2, Calculator, Loader2, Package, Pencil, Store, Trash2, Truck, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -776,10 +777,10 @@ export default function OrderForm() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="city">City {!isPickup && <span className="text-red-500">*</span>}</Label>
-              <Input
+              <CityInput
                 id="city"
                 value={form.city}
-                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                onChange={(city) => setForm({ ...form, city })}
                 className={errorClass("city")}
               />
               {fieldError("city")}

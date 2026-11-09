@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import CityInput from "@/components/CityInput";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -143,10 +144,10 @@ export default function NewCustomerDialog({ open, onOpenChange, initial, serverE
             </div>
             <div className="space-y-2">
               <Label htmlFor="new-customer-city">City</Label>
-              <Input
+              <CityInput
                 id="new-customer-city"
                 value={form.city}
-                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                onChange={(city) => setForm({ ...form, city })}
                 className={errorClass("city")}
               />
               {fieldError("city")}
