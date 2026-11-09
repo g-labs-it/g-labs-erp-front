@@ -1,5 +1,6 @@
 // Shared types, constants and helpers for the order pages.
 // Constants must match OrderConstant on the backend.
+import type { OrderInvoice } from "@/pages/invoices/invoices";
 
 // Numbered in the order an order moves through them, so listing them by value follows the flow
 export const STATUS_PENDING = 1;
@@ -148,6 +149,12 @@ export const PAYMENT_STATUS_UNPAID = 1;
 export const PAYMENT_STATUS_PARTIAL = 2;
 export const PAYMENT_STATUS_PAID = 3;
 
+export const PAYMENT_STATUSES: Record<number, string> = {
+  [PAYMENT_STATUS_UNPAID]: "Unpaid",
+  [PAYMENT_STATUS_PARTIAL]: "Partially Paid",
+  [PAYMENT_STATUS_PAID]: "Paid",
+};
+
 export const PAYMENT_STATUS_STYLES: Record<number, string> = {
   [PAYMENT_STATUS_UNPAID]: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
   [PAYMENT_STATUS_PARTIAL]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
@@ -272,6 +279,7 @@ export interface Order {
   items?: OrderItem[];
   status_histories?: OrderStatusHistory[];
   payments?: OrderPayment[];
+  invoice?: OrderInvoice | null;
   created_by?: { id: number; name: string } | null;
   updated_by?: { id: number; name: string } | null;
 }
