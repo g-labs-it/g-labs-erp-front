@@ -19,6 +19,7 @@ import ProductCategories from "./pages/catalogue/ProductCategories.tsx";
 import Stock from "./pages/catalogue/Stock.tsx";
 import Orders from "./pages/orders/Orders.tsx";
 import OrderForm from "./pages/orders/OrderForm.tsx";
+import Invoices from "./pages/invoices/Invoices.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -62,6 +63,9 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="edit order" />}>
                   <Route path="/orders/:orderId/edit" element={<OrderForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view invoice" />}>
+                  <Route path="/invoices" element={<Invoices />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view product" />}>
                   <Route path="/products" element={<Products />} />

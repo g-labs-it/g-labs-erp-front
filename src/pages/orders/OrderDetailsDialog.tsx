@@ -15,6 +15,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "./AddPaymentDialog";
+import InvoiceButton from "@/pages/invoices/InvoiceButton";
 import {
   canEditOrder,
   PAYMENT_CLOSED_STATUSES,
@@ -197,8 +198,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
         ) : (
           <div className="space-y-6 pt-2">
             {/* Actions */}
-            {(nextStatuses.length > 0 || canEditOrder(order)) && (
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <PermissionGuard requires="update order status">
                   {nextStatuses.map((status) => (
                     <Button
@@ -226,8 +226,15 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                     </Button>
                   </PermissionGuard>
                 )}
+                <InvoiceButton
+                  order={order}
+                  variant="button"
+                  onGenerated={() => {
+                    fetchOrder(order.id);
+                    onChanged();
+                  }}
+                />
               </div>
-            )}
 
             {targetStatus !== null && (
               <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">

@@ -23,6 +23,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "./OrderDetailsDialog";
 import AddPaymentDialog from "./AddPaymentDialog";
+import InvoiceButton from "@/pages/invoices/InvoiceButton";
 import {
   DELETABLE_STATUSES,
   DELIVERY_METHODS,
@@ -412,6 +413,7 @@ export default function Orders() {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
+                        <InvoiceButton order={order} onGenerated={refetch} />
                         {canTakePayment(order) && (
                           <PermissionGuard requires="create order payment">
                             <Button
