@@ -31,7 +31,8 @@ Everything is wired in `src/App.tsx`:
   <ProtectedRoute>          (auth check, redirects to /login)
     <AppLayout>              (sidebar/shell)
       <PermissionRoute requires="...">     (wraps each permission-gated route)
-        / (Dashboard)  /customers  /users  /roles  /permissions  /activity-logs
+        / (Dashboard)  /customers  /orders (/create, /:orderId/edit)  /users  /roles  /permissions  /activity-logs
+        /products  /stock (view product)  /product-categories
         /settings            (any of: view tenant setting | view tenant integration)
       /profile               (any authenticated user, not permission-gated)
   *  → NotFound
@@ -79,7 +80,8 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### UI components
 
 - `src/components/ui/` — shadcn/ui primitives (Radix-based), generated per `components.json`. Treat as vendored: prefer composing/wrapping over editing generated files directly.
-- `src/components/` — app components (`StatusBadge`, `PermissionGuard`, `PermissionRoute`, `ProtectedRoute`, `NavLink`, `PwaUpdatePrompt`) and `src/components/layout/` for the app shell (`AppLayout`, `AppSidebar`).
+- `src/components/` — app components (`StatusBadge`, `PermissionGuard`, `PermissionRoute`, `ProtectedRoute`, `NavLink`, `PwaUpdatePrompt`, `CityInput`) and `src/components/layout/` for the app shell (`AppLayout`, `AppSidebar`).
+- `CityInput` is the city field for addresses (orders, customers): it searches `GET /cities?search=` as you type (debounced; up to 10 matches) and suggests them, but any text is allowed.
 - `src/pages/` — route-level views; each CRUD page (`Users`, `Roles`, `Permissions`) is self-contained (list, search, add/edit dialogs, delete confirm).
 - Icons from `lucide-react`; toasts via `sonner`; forms use `react-hook-form` + `zod` where validated; PDF export via `jspdf` + `jspdf-autotable`.
 - Path alias `@/*` → `src/*` (see `vite.config.ts` / `vitest.config.ts` / `tsconfig.*.json`) — always import via `@/...`, not relative `../../` chains.
@@ -91,6 +93,24 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 ### Business settings (`src/pages/settings/`)
 
 `Settings.tsx` is a tabbed page: General (`/tenant-settings`, currency and timezone) and Integrations (`/tenant-integrations`). Each tab only shows with its `view …` permission. Platform staff who haven't picked a tenant in the header switcher get a "Select a tenant first" card instead, and the tabs are keyed on the effective tenant id, so switching tenants refetches. The provider list and field names in `IntegrationsTab.tsx` must match `TenantIntegrationConstant` on the backend. The API never returns saved secrets (only `configured_credentials`), so credential inputs start empty and a blank input keeps the saved value. `src/lib/apiErrors.ts` has `fieldErrors()` / `errorMessage()` for reading 422 field errors and the backend's intentional 4xx message (`errors` as a string).
+
+### Catalogue (`src/pages/catalogue/`)
+
+`Products`, `ProductCategories` and `Stock` pages, with shared types, constants and formatters in `catalogue.ts`. Its constants must match `ProductConstant` and `StockMovementConstant` on the backend.
+
+- `ProductFormDialog` edits a product, its options and its variants in one form. The variant table is derived from the options (every combination) minus the combinations removed by hand. Rows are keyed by the lower-cased values, so typed prices survive option edits. It saves in one multipart request; an edit is sent as `POST` with `_method=PUT`.
+- Backend field errors for rows come back as `product_variants.<i>.<field>`, where `<i>` is the row's position in the submitted list (the visible rows), and are shown under that cell.
+- Stock only changes through the Stock page (stock in, adjustment); quantities can be fractional (units like m or kg), so format them with `formatQty()`.
+
+### Orders (`src/pages/orders/`)
+
+`Orders` (list with status tabs, search, payment and date filters), `OrderForm` (a full page at `/orders/create` and `/orders/:orderId/edit`, gated by `create order` / `edit order`; it sends you back to the list if the order is no longer editable), `NewCustomerDialog` (the order page's "New Customer" modal; it only collects the details, which are sent as `customer` with the order and saved with it, and server `customer.*` errors reopen it) and `OrderDetailsDialog` (items, totals, history and the status buttons). Types and constants are in `orders.ts`, and its constants and `STATUS_TRANSITIONS` must match `OrderConstant` on the backend.
+
+- The form picks a customer (or adds one inline) and products through `SearchPicker`, a debounced search box over `/customers` and `/product-variants`. Choosing a customer fills the delivery fields, which stay editable.
+- Items are added in one of two ways, switched above the items table (choice kept in `localStorage`): **Search** finds any variant by name, code or SKU (`/product-variants`), and **By Product** (`ProductBrowsePicker`) finds a product (`/products`), loads it (`/products/{id}`), then picks a value per option until one variant matches. Both disable out-of-stock variants and ones already on the order (`unavailableReason` in `OrderForm`). Each line and the order itself take a discount as Rs. or % (`DiscountInput` in `OrderForm.tsx`); the preview mirrors `OrderService::discountAmount()`.
+- Delivery is Fardar Express or Store Pickup. For Fardar the delivery fee is required; the "Calculate" link by its label opens `CourierFeeDialog`, which takes the package weight and fills the fee with `courierFee()` (`orders.ts`) from the rates in `GET /orders/delivery-options`. The fee can still be typed over. Pickup disables the fee (the backend saves it as 0). Status buttons use `transitionsFor()` so a pickup order is "Mark Collected" instead of dispatched. Fardar's rates are set in Settings → Integrations (`first_kg_fee`, `additional_kg_fee`). The details dialog shows the waybill, or a "Book with Fardar Express" button (`POST /orders/{id}/book-courier`) for confirmed / in production / ready courier orders; Mark Dispatched books it automatically when Fardar is connected. City is required for courier orders.
+- Totals shown in the form are only a preview; the backend recalculates them. Row errors come back as `order_items.<i>.<field>`, where `<i>` is the row's position.
+- Edit and delete buttons only show for the statuses the backend allows (`EDITABLE_STATUSES`, `DELETABLE_STATUSES`). Status changes go through `PUT /orders/{id}/status` and are gated by `update order status`.
 
 ## Adding a new CRUD page
 

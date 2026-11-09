@@ -1,0 +1,239 @@
+// Shared types, constants and helpers for the order pages.
+// Constants must match OrderConstant on the backend.
+
+// Numbered in the order an order moves through them, so listing them by value follows the flow
+export const STATUS_PENDING = 1;
+export const STATUS_CONFIRMED = 2;
+export const STATUS_IN_PRODUCTION = 3;
+export const STATUS_READY_TO_DISPATCH = 4;
+export const STATUS_DISPATCHED = 5;
+export const STATUS_DELIVERED = 6;
+export const STATUS_CANCELLED = 7;
+export const STATUS_RETURNED = 8;
+
+export const ORDER_STATUSES: Record<number, string> = {
+  [STATUS_PENDING]: "Pending",
+  [STATUS_CONFIRMED]: "Confirmed",
+  [STATUS_IN_PRODUCTION]: "In Production",
+  [STATUS_READY_TO_DISPATCH]: "Ready to Dispatch",
+  [STATUS_DISPATCHED]: "Dispatched",
+  [STATUS_DELIVERED]: "Delivered",
+  [STATUS_CANCELLED]: "Cancelled",
+  [STATUS_RETURNED]: "Returned",
+};
+
+export const ORDER_STATUS_STYLES: Record<number, string> = {
+  [STATUS_PENDING]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+  [STATUS_CONFIRMED]: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+  [STATUS_IN_PRODUCTION]: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+  [STATUS_READY_TO_DISPATCH]: "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-400",
+  [STATUS_DISPATCHED]: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
+  [STATUS_DELIVERED]: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+  [STATUS_CANCELLED]: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+  [STATUS_RETURNED]: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+};
+
+// Where an order may move next (OrderConstant::TRANSITIONS)
+export const STATUS_TRANSITIONS: Record<number, number[]> = {
+  [STATUS_PENDING]: [STATUS_CONFIRMED, STATUS_CANCELLED],
+  [STATUS_CONFIRMED]: [STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH, STATUS_CANCELLED],
+  [STATUS_IN_PRODUCTION]: [STATUS_READY_TO_DISPATCH, STATUS_CANCELLED],
+  [STATUS_READY_TO_DISPATCH]: [STATUS_DISPATCHED, STATUS_CANCELLED],
+  [STATUS_DISPATCHED]: [STATUS_DELIVERED, STATUS_RETURNED],
+  [STATUS_DELIVERED]: [STATUS_RETURNED],
+  [STATUS_CANCELLED]: [],
+  [STATUS_RETURNED]: [],
+};
+
+// Where an order may move next (OrderConstant::transitionsFor): a collected order goes from
+// ready straight to delivered, skipping the courier
+export function transitionsFor(status: number, deliveryMethod: number): number[] {
+  const next = STATUS_TRANSITIONS[status] || [];
+  if (deliveryMethod === DELIVERY_METHOD_PICKUP && status === STATUS_READY_TO_DISPATCH) {
+    return next.map((nextStatus) => (nextStatus === STATUS_DISPATCHED ? STATUS_DELIVERED : nextStatus));
+  }
+  return next;
+}
+
+// Statuses whose items are out of stock (OrderConstant::STOCK_HOLDING_STATUSES)
+export const STOCK_HOLDING_STATUSES = [
+  STATUS_CONFIRMED,
+  STATUS_IN_PRODUCTION,
+  STATUS_READY_TO_DISPATCH,
+  STATUS_DISPATCHED,
+  STATUS_DELIVERED,
+];
+// Statuses in which a courier order can be booked (OrderConstant::COURIER_BOOKABLE_STATUSES)
+export const COURIER_BOOKABLE_STATUSES = [STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH];
+export const EDITABLE_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED];
+export const DELETABLE_STATUSES = [STATUS_PENDING, STATUS_CANCELLED];
+
+// Must match OrderConstant::DELIVERY_METHODS
+export const DELIVERY_METHOD_FARDAR = 1;
+export const DELIVERY_METHOD_PICKUP = 2;
+
+export const DELIVERY_METHODS: Record<number, string> = {
+  [DELIVERY_METHOD_FARDAR]: "Fardar Express",
+  [DELIVERY_METHOD_PICKUP]: "Store Pickup",
+};
+
+// A delivery method as GET /orders/delivery-options returns it; couriers carry their fee rates
+export interface DeliveryOption {
+  value: number;
+  label: string;
+  is_courier: boolean;
+  is_connected?: boolean;
+  first_kg_fee?: number;
+  additional_kg_fee?: number;
+}
+
+// Courier fee: the first kg, then each started kg after it (1.2 kg is charged as 2 kg).
+// Anything up to 1 kg is charged as 1 kg.
+export function courierFee(weight: number, firstKgFee: number, additionalKgFee: number): number {
+  if (!(weight > 0)) return 0;
+  const extraKgs = Math.max(0, Math.ceil(Math.round(weight * 1000) / 1000) - 1);
+  return Math.round((firstKgFee + extraKgs * additionalKgFee) * 100) / 100;
+}
+
+export const PAYMENT_METHOD_COD = 1;
+export const PAYMENT_METHOD_PREPAID = 2;
+
+export const PAYMENT_METHODS: Record<number, string> = {
+  [PAYMENT_METHOD_COD]: "Cash on Delivery",
+  [PAYMENT_METHOD_PREPAID]: "Prepaid",
+};
+
+export const PAYMENT_STATUS_UNPAID = 1;
+export const PAYMENT_STATUS_PARTIAL = 2;
+export const PAYMENT_STATUS_PAID = 3;
+
+export const PAYMENT_STATUS_STYLES: Record<number, string> = {
+  [PAYMENT_STATUS_UNPAID]: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+  [PAYMENT_STATUS_PARTIAL]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+  [PAYMENT_STATUS_PAID]: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+};
+
+export const PRICE_TYPE_RETAIL = 1;
+export const PRICE_TYPE_WHOLESALE = 2;
+
+export const PRICE_TYPES: Record<number, string> = {
+  [PRICE_TYPE_RETAIL]: "Retail",
+  [PRICE_TYPE_WHOLESALE]: "Wholesale",
+};
+
+export interface CustomerSummary {
+  id: number;
+  code: string;
+  name: string;
+  phone?: string;
+  phone_other?: string | null;
+  address?: string | null;
+  city?: string | null;
+}
+
+// A customer added on the order page; it is created on the backend together with the order
+export interface NewCustomer {
+  name: string;
+  phone: string;
+  phone_other: string;
+  email: string;
+  address: string;
+  city: string;
+  remarks: string;
+}
+
+export const DISCOUNT_TYPE_AMOUNT = 1;
+export const DISCOUNT_TYPE_PERCENTAGE = 2;
+
+export interface OrderItem {
+  id: number;
+  product_variant_id: number;
+  product_name: string;
+  variant_name: string | null;
+  sku: string;
+  price_type: number;
+  price_type_label: string;
+  unit_price: string;
+  quantity: string;
+  discount_type: number;
+  discount_value: string;
+  discount: string;
+  line_total: string;
+  remarks: string | null;
+  product_variant?: {
+    id: number;
+    product_id: number;
+    image_url: string | null;
+    selling_price: string | null;
+    wholesale_price: string | null;
+    stock_quantity: string;
+    is_active: number;
+    deleted_at: string | null;
+  } | null;
+}
+
+export interface OrderStatusHistory {
+  id: number;
+  from_status: number | null;
+  to_status: number;
+  from_status_label: string | null;
+  to_status_label: string;
+  remarks: string | null;
+  created_at: string;
+  created_by?: { id: number; name: string } | null;
+}
+
+export interface Order {
+  id: number;
+  code: string;
+  customer_id: number;
+  status: number;
+  status_label: string;
+  delivery_method: number;
+  delivery_method_label: string;
+  package_weight: string | null;
+  courier_waybill: string | null;
+  courier_booked_at: string | null;
+  recipient_name: string;
+  recipient_phone: string;
+  recipient_phone_other: string | null;
+  delivery_address: string | null;
+  city: string | null;
+  delivery_date: string | null;
+  payment_method: number;
+  payment_method_label: string;
+  payment_status: number;
+  payment_status_label: string;
+  subtotal: string;
+  discount_type: number;
+  discount_value: string;
+  discount: string;
+  delivery_fee: string;
+  total: string;
+  paid_amount: string;
+  cod_amount: string;
+  remarks: string | null;
+  created_at: string;
+  items_count?: number;
+  customer?: CustomerSummary | null;
+  items?: OrderItem[];
+  status_histories?: OrderStatusHistory[];
+  created_by?: { id: number; name: string } | null;
+  updated_by?: { id: number; name: string } | null;
+}
+
+export function itemTitle(item: Pick<OrderItem, "product_name" | "variant_name">): string {
+  return item.variant_name ? `${item.product_name} - ${item.variant_name}` : item.product_name;
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return "-";
+  return new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "-";
+  return new Date(value).toLocaleString(undefined, {
+    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
