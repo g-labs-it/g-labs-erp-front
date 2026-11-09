@@ -29,6 +29,7 @@ import {
   STATUS_READY_TO_DISPATCH,
   STATUS_RETURNED,
   COURIER_BOOKABLE_STATUSES,
+  COURIER_BOOKING_REQUIRED_STATUSES,
   DELIVERY_METHOD_PICKUP,
   STOCK_HOLDING_STATUSES,
   DISCOUNT_TYPE_PERCENTAGE,
@@ -138,6 +139,10 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
 
   const nextStatuses = order ? transitionsFor(order.status, order.delivery_method) : [];
   const isCourierOrder = order ? order.delivery_method !== DELIVERY_METHOD_PICKUP : false;
+  // A courier order must be booked before it can be marked ready to dispatch or later
+  const needsBooking = (status: number) =>
+    isCourierOrder && !order?.courier_waybill && COURIER_BOOKING_REQUIRED_STATUSES.includes(status);
+  const blockedStatus = nextStatuses.find(needsBooking);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -170,12 +175,18 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                       variant={status === STATUS_CANCELLED || status === STATUS_RETURNED ? "outline" : "default"}
                       className={status === STATUS_CANCELLED || status === STATUS_RETURNED ? "text-red-600 hover:text-red-700" : ""}
                       onClick={() => { setTargetStatus(status); setRemarks(""); }}
-                      disabled={statusSaving}
+                      disabled={statusSaving || needsBooking(status)}
+                      title={needsBooking(status) ? `Book with ${order.delivery_method_label} first` : undefined}
                     >
                       {actionLabel(order.delivery_method, status)}
                     </Button>
                   ))}
                 </PermissionGuard>
+                {blockedStatus !== undefined && (
+                  <span className="text-xs text-amber-600 dark:text-amber-400">
+                    Book with {order.delivery_method_label} before marking it {ORDER_STATUSES[blockedStatus].toLowerCase()}.
+                  </span>
+                )}
                 {EDITABLE_STATUSES.includes(order.status) && (
                   <PermissionGuard requires="edit order">
                     <Button size="sm" variant="outline" onClick={() => onEdit(order.id)}>
@@ -195,11 +206,6 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                   </strong>?
                   {stockNote(order.status, targetStatus) && (
                     <span className="ml-1 font-normal text-muted-foreground">{stockNote(order.status, targetStatus)}</span>
-                  )}
-                  {targetStatus === STATUS_DISPATCHED && isCourierOrder && !order.courier_waybill && (
-                    <span className="ml-1 font-normal text-muted-foreground">
-                      If {order.delivery_method_label} is connected, the parcel is booked with it first.
-                    </span>
                   )}
                 </p>
                 <div className="space-y-2">
