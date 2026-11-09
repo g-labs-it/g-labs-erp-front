@@ -14,7 +14,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2 } from "lucide-react";
+import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -25,6 +25,8 @@ import OrderDetailsDialog from "./OrderDetailsDialog";
 import {
   DELETABLE_STATUSES,
   DELIVERY_METHODS,
+  DELIVERY_METHOD_STYLES,
+  COURIER_BOOKABLE_STATUSES,
   DELIVERY_METHOD_PICKUP,
   EDITABLE_STATUSES,
   ORDER_STATUSES,
@@ -305,6 +307,7 @@ export default function Orders() {
                 <th className="px-6 py-3 font-medium">#</th>
                 <th className="px-6 py-3 font-medium">ORDER</th>
                 <th className="px-6 py-3 font-medium">CUSTOMER</th>
+                <th className="px-6 py-3 font-medium">DELIVERY</th>
                 <th className="px-6 py-3 font-medium">ITEMS</th>
                 <th className="px-6 py-3 font-medium">TOTAL</th>
                 <th className="px-6 py-3 font-medium">PAYMENT</th>
@@ -315,13 +318,13 @@ export default function Orders() {
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center">
+                  <td colSpan={9} className="px-6 py-12 text-center">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
                   </td>
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-6 py-8 text-center text-muted-foreground">
                     No orders found.
                   </td>
                 </tr>
@@ -340,19 +343,34 @@ export default function Orders() {
                         {order.code}
                       </button>
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
-                      {order.courier_waybill && (
-                        <div className="font-mono text-xs text-muted-foreground" title="Courier waybill">{order.courier_waybill}</div>
-                      )}
-                      {order.delivery_method === DELIVERY_METHOD_PICKUP && (
-                        <span className="mt-1 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                          Store Pickup
-                        </span>
-                      )}
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{order.recipient_name}</div>
                       <div className="text-xs text-muted-foreground">
                         {order.recipient_phone}{order.city ? ` · ${order.city}` : ""}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 align-middle">
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${DELIVERY_METHOD_STYLES[order.delivery_method] || ""}`}
+                        >
+                          {order.delivery_method === DELIVERY_METHOD_PICKUP ? (
+                            <Store className="h-3 w-3" />
+                          ) : (
+                            <Truck className="h-3 w-3" />
+                          )}
+                          {order.delivery_method_label || DELIVERY_METHODS[order.delivery_method]}
+                        </span>
+                        {order.delivery_method !== DELIVERY_METHOD_PICKUP && (
+                          order.courier_waybill ? (
+                            <span className="font-mono text-xs text-muted-foreground" title="Courier waybill">
+                              {order.courier_waybill}
+                            </span>
+                          ) : COURIER_BOOKABLE_STATUSES.includes(order.status) ? (
+                            <span className="text-xs text-amber-600 dark:text-amber-400">Not booked</span>
+                          ) : null
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4 align-middle">{order.items_count ?? "-"}</td>

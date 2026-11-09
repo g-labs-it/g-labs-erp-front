@@ -65,6 +65,8 @@ export const STOCK_HOLDING_STATUSES = [
 ];
 // Statuses in which a courier order can be booked (OrderConstant::COURIER_BOOKABLE_STATUSES)
 export const COURIER_BOOKABLE_STATUSES = [STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH];
+// Statuses a courier order can only move to once it has a waybill (OrderConstant::COURIER_BOOKING_REQUIRED_STATUSES)
+export const COURIER_BOOKING_REQUIRED_STATUSES = [STATUS_READY_TO_DISPATCH, STATUS_DISPATCHED, STATUS_DELIVERED];
 export const EDITABLE_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED];
 export const DELETABLE_STATUSES = [STATUS_PENDING, STATUS_CANCELLED];
 
@@ -75,6 +77,11 @@ export const DELIVERY_METHOD_PICKUP = 2;
 export const DELIVERY_METHODS: Record<number, string> = {
   [DELIVERY_METHOD_FARDAR]: "Fardar Express",
   [DELIVERY_METHOD_PICKUP]: "Store Pickup",
+};
+
+export const DELIVERY_METHOD_STYLES: Record<number, string> = {
+  [DELIVERY_METHOD_FARDAR]: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400",
+  [DELIVERY_METHOD_PICKUP]: "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
 };
 
 // A delivery method as GET /orders/delivery-options returns it; couriers carry their fee rates
