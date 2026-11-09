@@ -26,7 +26,7 @@ interface Integration {
 interface Field {
   name: string;
   label: string;
-  type?: "text" | "number" | "email" | "select";
+  type?: "text" | "number" | "money" | "email" | "select";
   options?: { value: string; label: string }[];
   placeholder?: string;
   defaultValue?: string;
@@ -56,13 +56,17 @@ const PROVIDERS: Provider[] = [
   {
     key: "FARDAR",
     name: "Fardar Express",
-    description: "Send dispatched orders to Fardar Express and get the waybill back.",
+    description: "Courier fee rates for orders, and sending dispatched orders to Fardar Express.",
     icon: Truck,
     credentials: [
       { name: "client_id", label: "Client ID" },
       { name: "api_key", label: "API Key" },
     ],
-    settings: [],
+    // Must match TenantIntegrationConstant::FARDAR_DEFAULT_* on the backend
+    settings: [
+      { name: "first_kg_fee", label: "First 1 kg Fee (Rs.)", type: "money", placeholder: "450", defaultValue: "450" },
+      { name: "additional_kg_fee", label: "Each Additional kg (Rs.)", type: "money", placeholder: "125", defaultValue: "125" },
+    ],
   },
   {
     key: "SMS_GATEWAY",
@@ -202,6 +206,8 @@ export default function IntegrationsTab() {
         !(Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 65535)
       ) {
         errors[`settings.${field.name}`] = `${field.label} must be between 1 and 65535`;
+      } else if (value && field.type === "money" && !(Number(value) >= 0 && Number(value) <= 100000)) {
+        errors[`settings.${field.name}`] = `${field.label} must be an amount between 0 and 100,000`;
       }
     });
     setFormErrors(errors);
@@ -357,7 +363,9 @@ export default function IntegrationsTab() {
                       ) : (
                         <Input
                           id={`integration-setting-${field.name}`}
-                          type={field.type ?? "text"}
+                          type={field.type === "money" ? "number" : field.type ?? "text"}
+                          min={field.type === "money" ? 0 : undefined}
+                          step={field.type === "money" ? "0.01" : undefined}
                           placeholder={field.placeholder}
                           value={settings[field.name] ?? ""}
                           onChange={(e) => setSettings({ ...settings, [field.name]: e.target.value })}

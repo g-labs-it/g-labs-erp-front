@@ -14,6 +14,11 @@ import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
 import Customers from "./pages/Customers.tsx";
+import Products from "./pages/catalogue/Products.tsx";
+import ProductCategories from "./pages/catalogue/ProductCategories.tsx";
+import Stock from "./pages/catalogue/Stock.tsx";
+import Orders from "./pages/orders/Orders.tsx";
+import OrderForm from "./pages/orders/OrderForm.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -48,6 +53,22 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view customer" />}>
                   <Route path="/customers" element={<Customers />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view order" />}>
+                  <Route path="/orders" element={<Orders />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create order" />}>
+                  <Route path="/orders/create" element={<OrderForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit order" />}>
+                  <Route path="/orders/:orderId/edit" element={<OrderForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view product" />}>
+                  <Route path="/products" element={<Products />} />
+                  <Route path="/stock" element={<Stock />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view product category" />}>
+                  <Route path="/product-categories" element={<ProductCategories />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view user" />}>
                   <Route path="/users" element={<Users />} />

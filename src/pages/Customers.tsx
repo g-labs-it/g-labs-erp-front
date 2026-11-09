@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import CityInput from "@/components/CityInput";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -322,11 +323,10 @@ export default function Customers() {
 
       <div className="space-y-2">
         <Label htmlFor={`${prefix}-city`}>City</Label>
-        <Input
+        <CityInput
           id={`${prefix}-city`}
-          placeholder="Colombo"
           value={form.city}
-          onChange={(e) => setForm({ ...form, city: e.target.value })}
+          onChange={(city) => setForm({ ...form, city })}
           className={errors.city ? "border-red-500 focus-visible:ring-red-500" : ""}
         />
         {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}
