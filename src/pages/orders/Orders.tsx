@@ -14,7 +14,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store } from "lucide-react";
+import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store, Banknote } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -22,16 +22,19 @@ import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "./OrderDetailsDialog";
+import AddPaymentDialog from "./AddPaymentDialog";
 import {
   DELETABLE_STATUSES,
   DELIVERY_METHODS,
   DELIVERY_METHOD_STYLES,
   COURIER_BOOKABLE_STATUSES,
   DELIVERY_METHOD_PICKUP,
-  EDITABLE_STATUSES,
+  canEditOrder,
   ORDER_STATUSES,
   ORDER_STATUS_STYLES,
   Order,
+  PAYMENT_CLOSED_STATUSES,
+  paymentsLockedByCourier,
   PAYMENT_METHOD_COD,
   PAYMENT_METHODS,
   PAYMENT_STATUS_STYLES,
@@ -62,6 +65,7 @@ export default function Orders() {
 
   // Dialog states
   const [viewingId, setViewingId] = useState<number | null>(null);
+  const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
 
@@ -140,6 +144,11 @@ export default function Orders() {
   };
 
   const refetch = () => fetchOrders({ page: currentPage, per_page: perPage });
+
+  // What is still due on an order, for the Add Payment action
+  const balanceOf = (order: Order) =>
+    Math.max(0, Math.round((Number(order.total) - Number(order.paid_amount)) * 100) / 100);
+  const canTakePayment = (order: Order) => !PAYMENT_CLOSED_STATUSES.includes(order.status) && balanceOf(order) > 0;
 
   const openEdit = (orderId: number) => navigate(`/orders/${orderId}/edit`);
 
@@ -403,7 +412,21 @@ export default function Orders() {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
-                        {EDITABLE_STATUSES.includes(order.status) && (
+                        {canTakePayment(order) && (
+                          <PermissionGuard requires="create order payment">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-900/30 border border-border hover:border-green-200 dark:hover:border-green-800 rounded-lg transition-colors"
+                              onClick={() => setPayingOrder(order)}
+                              disabled={paymentsLockedByCourier(order)}
+                              title={paymentsLockedByCourier(order) ? "Payments can't be changed after the courier booking" : "Add Payment"}
+                            >
+                              <Banknote className="h-4 w-4" />
+                            </Button>
+                          </PermissionGuard>
+                        )}
+                        {canEditOrder(order) && (
                           <PermissionGuard requires="edit order">
                             <Button
                               variant="ghost"
@@ -510,6 +533,17 @@ export default function Orders() {
         onEdit={openEdit}
         onChanged={refetch}
       />
+
+      {payingOrder && (
+        <AddPaymentDialog
+          open={payingOrder !== null}
+          onOpenChange={(open) => !open && setPayingOrder(null)}
+          orderId={payingOrder.id}
+          orderCode={payingOrder.code}
+          balance={balanceOf(payingOrder)}
+          onSaved={refetch}
+        />
+      )}
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>

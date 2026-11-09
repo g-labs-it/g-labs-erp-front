@@ -110,6 +110,40 @@ export const PAYMENT_METHODS: Record<number, string> = {
   [PAYMENT_METHOD_PREPAID]: "Prepaid",
 };
 
+// How a payment towards an order was made (OrderPaymentConstant::METHODS)
+export const PAYMENT_TYPE_CASH = 1;
+export const PAYMENT_TYPE_BANK_TRANSFER = 2;
+export const PAYMENT_TYPE_CARD = 3;
+export const PAYMENT_TYPE_CHEQUE = 4;
+
+export const PAYMENT_TYPES: Record<number, string> = {
+  [PAYMENT_TYPE_CASH]: "Cash",
+  [PAYMENT_TYPE_BANK_TRANSFER]: "Bank Transfer",
+  [PAYMENT_TYPE_CARD]: "Card",
+  [PAYMENT_TYPE_CHEQUE]: "Cheque",
+};
+
+// What the reference holds for each payment type, for the field's placeholder
+export const PAYMENT_REFERENCE_HINTS: Record<number, string> = {
+  [PAYMENT_TYPE_CASH]: "Receipt no. (optional)",
+  [PAYMENT_TYPE_BANK_TRANSFER]: "Transaction or slip no.",
+  [PAYMENT_TYPE_CARD]: "Approval code or last 4 digits",
+  [PAYMENT_TYPE_CHEQUE]: "Cheque no.",
+};
+
+// Statuses in which an order takes no more payments (OrderConstant::PAYMENT_CLOSED_STATUSES)
+export const PAYMENT_CLOSED_STATUSES = [STATUS_CANCELLED, STATUS_RETURNED];
+
+// An order can be edited while pending or confirmed, until it is booked with the courier
+// (the courier already has its details and amount)
+export const canEditOrder = (order: Pick<Order, "status" | "courier_waybill">) =>
+  EDITABLE_STATUSES.includes(order.status) && !order.courier_waybill;
+
+// A COD order booked with the courier has its collect amount fixed at booking, so its payments
+// can't be added or deleted any more (the backend refuses them too)
+export const paymentsLockedByCourier = (order: Pick<Order, "payment_method" | "courier_waybill">) =>
+  order.payment_method === PAYMENT_METHOD_COD && !!order.courier_waybill;
+
 export const PAYMENT_STATUS_UNPAID = 1;
 export const PAYMENT_STATUS_PARTIAL = 2;
 export const PAYMENT_STATUS_PAID = 3;
@@ -190,6 +224,18 @@ export interface OrderStatusHistory {
   created_by?: { id: number; name: string } | null;
 }
 
+export interface OrderPayment {
+  id: number;
+  amount: string;
+  payment_method: number;
+  payment_method_label: string;
+  reference: string | null;
+  description: string | null;
+  paid_at: string;
+  created_at: string;
+  created_by?: { id: number; name: string } | null;
+}
+
 export interface Order {
   id: number;
   code: string;
@@ -225,6 +271,7 @@ export interface Order {
   customer?: CustomerSummary | null;
   items?: OrderItem[];
   status_histories?: OrderStatusHistory[];
+  payments?: OrderPayment[];
   created_by?: { id: number; name: string } | null;
   updated_by?: { id: number; name: string } | null;
 }

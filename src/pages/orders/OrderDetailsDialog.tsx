@@ -8,14 +8,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Package, Pencil, Truck } from "lucide-react";
+import { Loader2, Package, Pencil, Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
+import AddPaymentDialog from "./AddPaymentDialog";
 import {
-  EDITABLE_STATUSES,
+  canEditOrder,
+  PAYMENT_CLOSED_STATUSES,
+  paymentsLockedByCourier,
   ORDER_STATUSES,
   ORDER_STATUS_STYLES,
   Order,
@@ -80,6 +83,9 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
   const [remarks, setRemarks] = useState("");
   const [statusSaving, setStatusSaving] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [addingPayment, setAddingPayment] = useState(false);
+  const [confirmDeletePaymentId, setConfirmDeletePaymentId] = useState<number | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState(false);
 
   const fetchOrder = async (id: number) => {
     try {
@@ -98,6 +104,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
   useEffect(() => {
     setTargetStatus(null);
     setRemarks("");
+    setConfirmDeletePaymentId(null);
     if (open && orderId) fetchOrder(orderId);
     else setOrder(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,6 +128,28 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
     }
   };
 
+  const paymentSaved = () => {
+    if (!order) return;
+    fetchOrder(order.id);
+    onChanged();
+  };
+
+  const deletePayment = async (paymentId: number) => {
+    if (!order) return;
+    try {
+      setDeletingPayment(true);
+      await api.delete(`/orders/${order.id}/payments/${paymentId}`);
+      toast.success("Payment deleted");
+      setConfirmDeletePaymentId(null);
+      paymentSaved();
+    } catch (err) {
+      console.error("Failed to delete the payment", err);
+      toast.error(Object.values(fieldErrors(err))[0] || errorMessage(err, "Failed to delete the payment"));
+    } finally {
+      setDeletingPayment(false);
+    }
+  };
+
   const bookCourier = async () => {
     if (!order) return;
     try {
@@ -138,6 +167,9 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
   };
 
   const nextStatuses = order ? transitionsFor(order.status, order.delivery_method) : [];
+  const balance = order ? Math.max(0, Math.round((Number(order.total) - Number(order.paid_amount)) * 100) / 100) : 0;
+  const paymentsLocked = order ? paymentsLockedByCourier(order) : false;
+  const canTakePayment = order ? !PAYMENT_CLOSED_STATUSES.includes(order.status) && balance > 0 : false;
   const isCourierOrder = order ? order.delivery_method !== DELIVERY_METHOD_PICKUP : false;
   // A courier order must be booked before it can be marked ready to dispatch or later
   const needsBooking = (status: number) =>
@@ -165,7 +197,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
         ) : (
           <div className="space-y-6 pt-2">
             {/* Actions */}
-            {(nextStatuses.length > 0 || EDITABLE_STATUSES.includes(order.status)) && (
+            {(nextStatuses.length > 0 || canEditOrder(order)) && (
               <div className="flex flex-wrap items-center gap-2">
                 <PermissionGuard requires="update order status">
                   {nextStatuses.map((status) => (
@@ -187,7 +219,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                     Book with {order.delivery_method_label} before marking it {ORDER_STATUSES[blockedStatus].toLowerCase()}.
                   </span>
                 )}
-                {EDITABLE_STATUSES.includes(order.status) && (
+                {canEditOrder(order) && (
                   <PermissionGuard requires="edit order">
                     <Button size="sm" variant="outline" onClick={() => onEdit(order.id)}>
                       <Pencil className="mr-1.5 h-4 w-4" /> Edit
@@ -364,9 +396,110 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                 <div className="flex justify-between"><span className="text-muted-foreground">Delivery fee</span><span>{formatMoney(order.delivery_fee)}</span></div>
                 <div className="flex justify-between border-t border-border pt-1 font-semibold"><span>Total</span><span>{formatMoney(order.total)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Paid</span><span>{formatMoney(order.paid_amount)}</span></div>
-                {order.payment_method === PAYMENT_METHOD_COD && (
+                {order.payment_method === PAYMENT_METHOD_COD ? (
                   <div className="flex justify-between font-medium"><span>To collect</span><span>{formatMoney(order.cod_amount)}</span></div>
+                ) : (
+                  <div className="flex justify-between font-medium"><span>Balance due</span><span>{formatMoney(balance)}</span></div>
                 )}
+              </div>
+            </div>
+
+            {/* Payments */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Payments</h3>
+                {canTakePayment && (
+                  <PermissionGuard requires="create order payment">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAddingPayment(true)}
+                      disabled={paymentsLocked}
+                      title={paymentsLocked ? "Payments can't be changed after the courier booking" : undefined}
+                    >
+                      <Plus className="mr-1.5 h-4 w-4" /> Add Payment
+                    </Button>
+                  </PermissionGuard>
+                )}
+              </div>
+              {paymentsLocked && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  Booked with {order.delivery_method_label} to collect Rs. {formatMoney(order.cod_amount)} on delivery, so payments can&apos;t be added or deleted.
+                </p>
+              )}
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2 font-medium">Date</th>
+                      <th className="px-4 py-2 font-medium">Method</th>
+                      <th className="px-4 py-2 font-medium">Reference</th>
+                      <th className="px-4 py-2 font-medium">Description</th>
+                      <th className="px-4 py-2 font-medium text-right">Amount</th>
+                      <th className="px-2 py-2 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {(order.payments || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-4 text-center text-muted-foreground">No payments yet.</td>
+                      </tr>
+                    ) : (
+                      (order.payments || []).map((payment) => (
+                        <tr key={payment.id}>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {formatDate(payment.paid_at)}
+                            {payment.created_by && (
+                              <div className="text-xs text-muted-foreground">by {payment.created_by.name}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">{payment.payment_method_label}</td>
+                          <td className="px-4 py-2 font-mono text-xs">{payment.reference || <span className="font-sans text-muted-foreground">-</span>}</td>
+                          <td className="px-4 py-2 text-muted-foreground">{payment.description || "-"}</td>
+                          <td className="px-4 py-2 text-right whitespace-nowrap font-medium">{formatMoney(payment.amount)}</td>
+                          <td className="px-2 py-2 text-right whitespace-nowrap">
+                            {!paymentsLocked && (
+                              <PermissionGuard requires="delete order payment">
+                                {confirmDeletePaymentId === payment.id ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Button
+                                      size="sm"
+                                      variant="destructive"
+                                      className="h-7 px-2"
+                                      onClick={() => deletePayment(payment.id)}
+                                      disabled={deletingPayment}
+                                    >
+                                      {deletingPayment ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Delete"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2"
+                                      onClick={() => setConfirmDeletePaymentId(null)}
+                                      disabled={deletingPayment}
+                                    >
+                                      Keep
+                                    </Button>
+                                  </span>
+                                ) : (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-red-500 hover:text-red-600"
+                                    title="Delete payment"
+                                    onClick={() => setConfirmDeletePaymentId(payment.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </PermissionGuard>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -392,6 +525,16 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
           </div>
         )}
       </DialogContent>
+      {order && (
+        <AddPaymentDialog
+          open={addingPayment}
+          onOpenChange={setAddingPayment}
+          orderId={order.id}
+          orderCode={order.code}
+          balance={balance}
+          onSaved={paymentSaved}
+        />
+      )}
     </Dialog>
   );
 }

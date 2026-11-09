@@ -30,6 +30,9 @@ import {
   Order,
   PAYMENT_METHOD_COD,
   PAYMENT_METHODS,
+  PAYMENT_REFERENCE_HINTS,
+  PAYMENT_TYPES,
+  PAYMENT_TYPE_CASH,
   PRICE_TYPE_RETAIL,
   PRICE_TYPE_WHOLESALE,
   PRICE_TYPES,
@@ -74,6 +77,8 @@ interface OrderForm {
   delivery_fee: string;
   package_weight: string;
   paid_amount: string;
+  advance_payment_method: string;
+  advance_reference: string;
   remarks: string;
   status: string;
 }
@@ -96,6 +101,8 @@ const emptyForm: OrderForm = {
   delivery_fee: "",
   package_weight: String(DEFAULT_PACKAGE_WEIGHT),
   paid_amount: "",
+  advance_payment_method: String(PAYMENT_TYPE_CASH),
+  advance_reference: "",
   remarks: "",
   status: String(STATUS_CONFIRMED),
 };
@@ -212,6 +219,8 @@ export default function OrderForm() {
   const [form, setForm] = useState<OrderForm>(emptyForm);
   const [rows, setRows] = useState<ItemRow[]>([]);
   const [orderStatus, setOrderStatus] = useState<number | null>(null);
+  // What is already paid on an order being edited; its payments are managed from the order details
+  const [paidSoFar, setPaidSoFar] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
@@ -251,6 +260,7 @@ export default function OrderForm() {
       setForm(emptyForm);
       setRows([]);
       setOrderStatus(null);
+      setPaidSoFar(0);
       return;
     }
 
@@ -264,8 +274,14 @@ export default function OrderForm() {
           backToList();
           return;
         }
+        if (order.courier_waybill) {
+          toast.error(`This order is booked with ${order.delivery_method_label} (waybill ${order.courier_waybill}), so it can't be edited.`);
+          backToList();
+          return;
+        }
         const holdsStock = STOCK_HOLDING_STATUSES.includes(order.status);
         setOrderStatus(order.status);
+        setPaidSoFar(Number(order.paid_amount) || 0);
         setForm({
           customer: order.customer ?? null,
           recipient_name: order.recipient_name,
@@ -280,9 +296,9 @@ export default function OrderForm() {
           discount_value: Number(order.discount_value) ? String(Number(order.discount_value)) : "",
           delivery_fee: Number(order.delivery_fee) ? String(Number(order.delivery_fee)) : "",
           package_weight: order.package_weight ? String(Number(order.package_weight)) : "",
-          paid_amount: order.payment_method === PAYMENT_METHOD_COD && Number(order.paid_amount)
-            ? String(Number(order.paid_amount))
-            : "",
+          paid_amount: "",
+          advance_payment_method: String(PAYMENT_TYPE_CASH),
+          advance_reference: "",
           remarks: order.remarks || "",
           status: String(order.status),
         });
@@ -461,8 +477,9 @@ export default function OrderForm() {
   const packageWeight = toNumber(form.package_weight);
   const deliveryFee = isPickup ? 0 : toNumber(form.delivery_fee);
   const total = round2(subtotal - discount + deliveryFee);
-  const paid = isCod ? toNumber(form.paid_amount) : total;
-  const codAmount = isCod ? round2(total - paid) : 0;
+  const paid = orderId ? paidSoFar : toNumber(form.paid_amount);
+  const balance = round2(total - paid);
+  const codAmount = isCod ? balance : 0;
   const deductsStock = orderId
     ? orderStatus !== null && STOCK_HOLDING_STATUSES.includes(orderStatus)
     : Number(form.status) === STATUS_CONFIRMED;
@@ -485,7 +502,11 @@ export default function OrderForm() {
     });
     const orderDiscountError = discountError(form.discount_type, form.discount_value, subtotal, "The discount can't be more than the items total.");
     if (orderDiscountError) next.discount_value = orderDiscountError;
-    if (isCod && paid > total) next.paid_amount = "The advance can't be more than the order total.";
+    if (paid > total) {
+      next.paid_amount = orderId
+        ? `Rs. ${formatMoney(paid)} is already paid for this order, more than the new total. Delete a payment first.`
+        : "The advance can't be more than the order total.";
+    }
     return next;
   };
 
@@ -524,7 +545,13 @@ export default function OrderForm() {
       discount_type: form.discount_type,
       discount_value: toNumber(form.discount_value),
       delivery_fee: deliveryFee,
-      paid_amount: isCod ? toNumber(form.paid_amount) : null,
+      ...(orderId
+        ? {}
+        : {
+          paid_amount: toNumber(form.paid_amount),
+          advance_payment_method: toNumber(form.paid_amount) > 0 ? Number(form.advance_payment_method) : null,
+          advance_reference: toNumber(form.paid_amount) > 0 ? form.advance_reference.trim() || null : null,
+        }),
       remarks: form.remarks.trim() || null,
       order_items: rows.map((row) => ({
         ...(row.id ? { id: row.id } : {}),
@@ -1072,7 +1099,17 @@ export default function OrderForm() {
                   ))}
                 </select>
               </div>
-              {isCod && (
+              {orderId ? (
+                <div className="space-y-2">
+                  <Label>Paid So Far</Label>
+                  <div className="flex h-10 items-center rounded-md border border-input bg-muted/40 px-3 text-sm">
+                    Rs. {formatMoney(paidSoFar)}
+                  </div>
+                  {fieldError("paid_amount") || (
+                    <p className="text-xs text-muted-foreground">Add or remove payments from the order details.</p>
+                  )}
+                </div>
+              ) : (
                 <div className="space-y-2">
                   <Label htmlFor="paid-amount">Advance Paid</Label>
                   <Input
@@ -1087,6 +1124,36 @@ export default function OrderForm() {
                   />
                   {fieldError("paid_amount")}
                 </div>
+              )}
+              {!orderId && toNumber(form.paid_amount) > 0 && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="advance-method">Advance Paid By <span className="text-red-500">*</span></Label>
+                    <select
+                      id="advance-method"
+                      value={form.advance_payment_method}
+                      onChange={(e) => setForm({ ...form, advance_payment_method: e.target.value })}
+                      className={`${selectClass} ${errors.advance_payment_method ? "border-red-500" : "border-input"}`}
+                    >
+                      {Object.entries(PAYMENT_TYPES).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                    {fieldError("advance_payment_method")}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="advance-reference">Reference</Label>
+                    <Input
+                      id="advance-reference"
+                      maxLength={100}
+                      placeholder={PAYMENT_REFERENCE_HINTS[Number(form.advance_payment_method)]}
+                      value={form.advance_reference}
+                      onChange={(e) => setForm({ ...form, advance_reference: e.target.value })}
+                      className={errorClass("advance_reference")}
+                    />
+                    {fieldError("advance_reference")}
+                  </div>
+                </>
               )}
             </div>
 
@@ -1141,10 +1208,15 @@ export default function OrderForm() {
               <span className="text-muted-foreground">Paid</span>
               <span>{formatMoney(paid)}</span>
             </div>
-            {isCod && (
+            {isCod ? (
               <div className="flex justify-between font-medium">
                 <span>To collect on delivery</span>
                 <span>{formatMoney(codAmount)}</span>
+              </div>
+            ) : (
+              <div className="flex justify-between font-medium">
+                <span>Balance due</span>
+                <span>{formatMoney(Math.max(0, balance))}</span>
               </div>
             )}
           </div>
