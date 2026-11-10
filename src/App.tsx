@@ -20,6 +20,8 @@ import Stock from "./pages/catalogue/Stock.tsx";
 import Orders from "./pages/orders/Orders.tsx";
 import OrderForm from "./pages/orders/OrderForm.tsx";
 import Invoices from "./pages/invoices/Invoices.tsx";
+import Quotations from "./pages/quotations/Quotations.tsx";
+import QuotationForm from "./pages/quotations/QuotationForm.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -63,6 +65,15 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="edit order" />}>
                   <Route path="/orders/:orderId/edit" element={<OrderForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view quotation" />}>
+                  <Route path="/quotations" element={<Quotations />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create quotation" />}>
+                  <Route path="/quotations/create" element={<QuotationForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit quotation" />}>
+                  <Route path="/quotations/:quotationId/edit" element={<QuotationForm />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view invoice" />}>
                   <Route path="/invoices" element={<Invoices />} />
