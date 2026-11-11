@@ -12,6 +12,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "@/pages/orders/OrderDetailsDialog";
+import QuotationLink from "@/pages/quotations/QuotationLink";
 import { ORDER_STATUS_STYLES, PAYMENT_STATUSES, PAYMENT_STATUS_STYLES } from "@/pages/orders/orders";
 import { downloadInvoicePdf, formatDate, Invoice, openInvoicePdf } from "./invoices";
 
@@ -283,6 +284,11 @@ export default function Invoices() {
                         </button>
                       ) : (
                         <span className="font-mono text-xs font-medium">{invoice.order.code}</span>
+                      )}
+                      {invoice.order.quotation && (
+                        <div className="text-xs text-muted-foreground whitespace-nowrap">
+                          from <QuotationLink quotation={invoice.order.quotation} />
+                        </div>
                       )}
                       <div className="mt-1">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${ORDER_STATUS_STYLES[invoice.order.status] || ""}`}>

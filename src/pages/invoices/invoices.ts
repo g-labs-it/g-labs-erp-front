@@ -22,6 +22,8 @@ export interface Invoice {
     total: string;
     paid_amount: string;
     customer?: { id: number; code: string; name: string } | null;
+    // The quotation the order was made from
+    quotation?: { id: number; order_id: number; code: string } | null;
   };
   created_by?: { id: number; name: string } | null;
 }

@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,7 +15,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store, Banknote } from "lucide-react";
+import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store, Banknote, Printer } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -24,6 +25,7 @@ import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "./OrderDetailsDialog";
 import AddPaymentDialog from "./AddPaymentDialog";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
+import QuotationLink from "@/pages/quotations/QuotationLink";
 import {
   DELETABLE_STATUSES,
   DELIVERY_METHODS,
@@ -40,6 +42,8 @@ import {
   PAYMENT_METHODS,
   PAYMENT_STATUS_STYLES,
   formatDateTime,
+  LABELS_MAX_PER_PRINT,
+  printOrderLabels,
 } from "./orders";
 
 export default function Orders() {
@@ -69,6 +73,14 @@ export default function Orders() {
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+
+  // Ids of the orders ticked for printing labels, kept across pages and filters
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [printing, setPrinting] = useState(false);
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [tenantId]);
 
   useEffect(() => {
     if (!tenantId) {
@@ -153,6 +165,24 @@ export default function Orders() {
 
   const openEdit = (orderId: number) => navigate(`/orders/${orderId}/edit`);
 
+  const toggleSelected = (orderList: Order[], checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      orderList.forEach((order) => (checked ? next.add(order.id) : next.delete(order.id)));
+      return next;
+    });
+  };
+
+  const pageSelected = orders.length > 0 && orders.every((order) => selected.has(order.id));
+  const tooManySelected = selected.size > LABELS_MAX_PER_PRINT;
+
+  const handlePrintLabels = async () => {
+    setPrinting(true);
+    const error = await printOrderLabels([...selected]);
+    if (error) toast.error(error);
+    setPrinting(false);
+  };
+
   const handleDeleteSubmit = async () => {
     if (!orderToDelete) return;
 
@@ -160,6 +190,7 @@ export default function Orders() {
       setSubmitLoading(true);
       await api.delete(`/orders/${orderToDelete.id}`);
       toast.success("Order deleted successfully");
+      toggleSelected([orderToDelete], false);
       setIsDeleteOpen(false);
       setOrderToDelete(null);
       refetch();
@@ -310,11 +341,47 @@ export default function Orders() {
           </form>
         </div>
 
+        {selected.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-primary/5 px-4 py-2.5">
+            <p className="text-sm">
+              <span className="font-semibold">{selected.size}</span> {selected.size === 1 ? "order" : "orders"} selected
+              {tooManySelected ? (
+                <span className="text-red-600 dark:text-red-400"> · up to {LABELS_MAX_PER_PRINT} can be printed at once</span>
+              ) : (
+                <span className="text-muted-foreground"> · tick orders on any page to add them</span>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSelected(new Set())} disabled={printing}>
+                <X className="mr-1.5 h-4 w-4" /> Clear
+              </Button>
+              <Button size="sm" onClick={handlePrintLabels} disabled={printing || tooManySelected}>
+                {printing ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <Printer className="mr-1.5 h-4 w-4" />
+                )}
+                Print Labels
+              </Button>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                <th className="px-6 py-3 font-medium">#</th>
+                <th className="px-6 py-3 font-medium">
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      checked={pageSelected}
+                      onCheckedChange={(checked) => toggleSelected(orders, checked === true)}
+                      disabled={loading || orders.length === 0}
+                      aria-label="Select all orders on this page"
+                    />
+                    #
+                  </div>
+                </th>
                 <th className="px-6 py-3 font-medium">ORDER</th>
                 <th className="px-6 py-3 font-medium">CUSTOMER</th>
                 <th className="px-6 py-3 font-medium">DELIVERY</th>
@@ -340,9 +407,19 @@ export default function Orders() {
                 </tr>
               ) : (
                 orders.map((order, index) => (
-                  <tr key={order.id} className="hover:bg-muted/30 transition-colors">
+                  <tr
+                    key={order.id}
+                    className={`transition-colors ${selected.has(order.id) ? "bg-primary/5" : "hover:bg-muted/30"}`}
+                  >
                     <td className="px-6 py-4 text-muted-foreground align-middle">
-                      {(currentPage - 1) * perPage + index + 1}
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={selected.has(order.id)}
+                          onCheckedChange={(checked) => toggleSelected([order], checked === true)}
+                          aria-label={`Select order ${order.code}`}
+                        />
+                        {(currentPage - 1) * perPage + index + 1}
+                      </div>
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <button
@@ -353,6 +430,11 @@ export default function Orders() {
                         {order.code}
                       </button>
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
+                      {order.quotation && (
+                        <div className="text-xs text-muted-foreground whitespace-nowrap">
+                          from <QuotationLink quotation={order.quotation} />
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{order.recipient_name}</div>
