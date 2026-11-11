@@ -280,6 +280,8 @@ export interface Order {
   status_histories?: OrderStatusHistory[];
   payments?: OrderPayment[];
   invoice?: OrderInvoice | null;
+  // The quotation this order was made from
+  quotation?: { id: number; order_id: number; code: string } | null;
   created_by?: { id: number; name: string } | null;
   updated_by?: { id: number; name: string } | null;
 }

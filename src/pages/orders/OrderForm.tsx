@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import CityInput from "@/components/CityInput";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Building2, Calculator, Loader2, Package, Pencil, Store, Trash2, Truck, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Building2, Calculator, FileText, Loader2, Package, Pencil, Store, Trash2, Truck, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -15,8 +15,20 @@ import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { ProductVariant, formatMoney, formatQty, selectClass, variantTitle } from "@/pages/catalogue/catalogue";
 import SearchPicker from "./SearchPicker";
 import ProductBrowsePicker from "./ProductBrowsePicker";
+import DiscountInput from "./DiscountInput";
+import {
+  ITEM_PICK_MODES,
+  ITEM_PICK_MODE_KEY,
+  ItemPickMode,
+  discountAmount,
+  discountError,
+  round2,
+  savedItemPickMode,
+  toNumber,
+} from "./formHelpers";
 import NewCustomerDialog from "./NewCustomerDialog";
 import CourierFeeDialog from "./CourierFeeDialog";
+import { Quotation, canConvertQuotation } from "@/pages/quotations/quotations";
 import {
   CustomerSummary,
   DELIVERY_METHOD_FARDAR,
@@ -107,110 +119,13 @@ const emptyForm: OrderForm = {
   status: String(STATUS_CONFIRMED),
 };
 
-const toNumber = (value: string) => (value === "" || isNaN(Number(value)) ? 0 : Number(value));
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
-// What a discount comes to, as the backend works it out: a fixed amount or a percentage of the base
-const discountAmount = (discountType: number, discountValue: string, baseAmount: number) => {
-  const value = toNumber(discountValue);
-  return discountType === DISCOUNT_TYPE_PERCENTAGE ? round2((baseAmount * value) / 100) : round2(value);
-};
-
-// Checks a discount against its base; returns the error message, if any
-const discountError = (discountType: number, discountValue: string, baseAmount: number, limitMessage: string) => {
-  const value = toNumber(discountValue);
-  if (value < 0) return "The discount can't be negative.";
-  if (discountType === DISCOUNT_TYPE_PERCENTAGE) return value > 100 ? "The discount can't be more than 100%." : null;
-  return value > baseAmount ? limitMessage : null;
-};
-
-interface DiscountInputProps {
-  id?: string;
-  discountType: number;
-  discountValue: string;
-  onChange: (changes: { discount_type?: number; discount_value?: string }) => void;
-  // "sm" fits the item table rows, "md" the regular form fields
-  size?: "sm" | "md";
-  invalid?: boolean;
-}
-
-const DISCOUNT_SWITCH_OPTIONS = [
-  { value: DISCOUNT_TYPE_AMOUNT, label: "Rs.", title: "Discount as an amount" },
-  { value: DISCOUNT_TYPE_PERCENTAGE, label: "%", title: "Discount as a percentage" },
-];
-
-// A discount value box with a small Rs. / % switch beside it
-function DiscountInput({ id, discountType, discountValue, onChange, size = "md", invalid = false }: DiscountInputProps) {
-  const height = size === "sm" ? "h-9" : "h-10";
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <Input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder={discountType === DISCOUNT_TYPE_PERCENTAGE ? "0 %" : "0.00"}
-        className={`${height} min-w-0 flex-1 text-right ${invalid ? "border-red-500 focus-visible:ring-red-500" : ""}`}
-        value={discountValue}
-        onChange={(e) => {
-          // Numbers only, up to two decimals
-          const value = e.target.value.replace(/[^\d.]/g, "");
-          if (/^\d*\.?\d{0,2}$/.test(value)) onChange({ discount_value: value });
-        }}
-      />
-      <div
-        role="radiogroup"
-        aria-label="Discount type"
-        className={`${height} inline-flex shrink-0 items-center rounded-md border border-input bg-muted p-0.5`}
-      >
-        {DISCOUNT_SWITCH_OPTIONS.map((option) => {
-          const active = discountType === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              title={option.title}
-              onClick={() => !active && onChange({ discount_type: option.value })}
-              className={`h-full min-w-[30px] rounded px-1.5 text-xs font-semibold transition-colors ${
-                active
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-type ItemPickMode = "search" | "browse";
-
-const ITEM_PICK_MODES: { value: ItemPickMode; label: string; title: string }[] = [
-  { value: "search", label: "Search", title: "Search any item by name, code or SKU" },
-  { value: "browse", label: "By Product", title: "Pick a product, then its options" },
-];
-
-const ITEM_PICK_MODE_KEY = "orders.itemPickMode";
-
-// The last way of adding items the user chose, remembered in this browser only
-const savedItemPickMode = (): ItemPickMode => {
-  try {
-    return localStorage.getItem(ITEM_PICK_MODE_KEY) === "browse" ? "browse" : "search";
-  } catch {
-    return "search";
-  }
-};
-
 // Create and edit page for an order: /orders/create and /orders/:orderId/edit
 export default function OrderForm() {
   const params = useParams();
   const orderId = params.orderId ? Number(params.orderId) : null;
+  const [searchParams] = useSearchParams();
+  // /orders/create?quotation=ID fills a new order from that quotation
+  const fromQuotationId = !orderId && searchParams.get("quotation") ? Number(searchParams.get("quotation")) : null;
   const navigate = useNavigate();
   const { user: authUser } = useAuth();
   const tenantId = getEffectiveTenantId(authUser);
@@ -219,6 +134,8 @@ export default function OrderForm() {
   const [form, setForm] = useState<OrderForm>(emptyForm);
   const [rows, setRows] = useState<ItemRow[]>([]);
   const [orderStatus, setOrderStatus] = useState<number | null>(null);
+  // The quotation this new order is made from; saving the order marks it converted
+  const [quotation, setQuotation] = useState<Pick<Quotation, "id" | "code"> | null>(null);
   // What is already paid on an order being edited; its payments are managed from the order details
   const [paidSoFar, setPaidSoFar] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -261,6 +178,8 @@ export default function OrderForm() {
       setRows([]);
       setOrderStatus(null);
       setPaidSoFar(0);
+      setQuotation(null);
+      if (fromQuotationId) loadQuotation(fromQuotationId);
       return;
     }
 
@@ -328,7 +247,60 @@ export default function OrderForm() {
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId, tenantId]);
+  }, [orderId, tenantId, fromQuotationId]);
+
+  // Fills the new order with the quotation's customer, items, prices, discount and delivery fee
+  const loadQuotation = (id: number) => {
+    setLoading(true);
+    api
+      .get(`/quotations/${id}`)
+      .then((res) => {
+        const source: Quotation = res.data?.data;
+        if (!canConvertQuotation(source)) {
+          toast.error(`Quotation ${source.code} is ${source.status_label.toLowerCase()}, so it can't be converted.`);
+          navigate("/quotations");
+          return;
+        }
+        const customer = source.customer ?? null;
+        setQuotation({ id: source.id, code: source.code });
+        setForm(withCourierFee({
+          ...emptyForm,
+          customer,
+          recipient_name: customer?.name ?? "",
+          recipient_phone: customer?.phone ?? "",
+          recipient_phone_other: customer?.phone_other ?? "",
+          delivery_address: customer?.address ?? "",
+          city: customer?.city ?? "",
+          discount_type: source.discount_type,
+          discount_value: Number(source.discount_value) ? String(Number(source.discount_value)) : "",
+          delivery_fee: Number(source.delivery_fee) ? String(Number(source.delivery_fee)) : "",
+        }));
+        setRows((source.items || []).map((item) => ({
+          key: `quotation-item-${item.id}`,
+          id: null,
+          product_variant_id: item.product_variant_id,
+          title: item.variant_name ? `${item.product_name} - ${item.variant_name}` : item.product_name,
+          sku: item.sku,
+          image_url: item.product_variant?.image_url ?? null,
+          unit: "",
+          available: Number(item.product_variant?.stock_quantity ?? 0),
+          selling_price: item.product_variant?.selling_price ?? null,
+          wholesale_price: item.product_variant?.wholesale_price ?? null,
+          price_type: item.price_type,
+          unit_price: String(Number(item.unit_price)),
+          quantity: String(Number(item.quantity)),
+          discount_type: item.discount_type,
+          discount_value: Number(item.discount_value) ? String(Number(item.discount_value)) : "",
+          remarks: item.remarks || "",
+        })));
+      })
+      .catch((err) => {
+        console.error("Failed to load quotation", err);
+        toast.error(errorMessage(err, "Failed to load the quotation"));
+        navigate("/quotations");
+      })
+      .finally(() => setLoading(false));
+  };
 
   const searchCustomers = async (term: string): Promise<CustomerSummary[]> => {
     const res = await api.get("/customers", { params: { search: term || undefined, is_active: 1, per_page: 10 } });
@@ -565,12 +537,15 @@ export default function OrderForm() {
       })),
     };
     if (!orderId) payload.status = Number(form.status);
+    if (!orderId && quotation) payload.quotation_id = quotation.id;
 
     try {
       setSubmitLoading(true);
       if (orderId) await api.put(`/orders/${orderId}`, payload);
       else await api.post("/orders", payload);
-      toast.success(orderId ? "Order updated successfully" : "Order created successfully");
+      toast.success(orderId
+        ? "Order updated successfully"
+        : quotation ? `Order created from quotation ${quotation.code}` : "Order created successfully");
       backToList();
     } catch (err) {
       console.error("Failed to save order", err);
@@ -603,6 +578,19 @@ export default function OrderForm() {
     </div>
   );
 
+  const quotationBanner = quotation && (
+    <div className="flex items-start gap-3 rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-900 dark:border-purple-800 dark:bg-purple-900/20 dark:text-purple-200">
+      <FileText className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>
+        <p className="font-medium">Converting quotation {quotation.code}</p>
+        <p className="text-xs opacity-80">
+          The customer, items and prices come from the quotation. Check the delivery and payment details,
+          then create the order. The quotation is marked converted when the order is saved.
+        </p>
+      </div>
+    </div>
+  );
+
   if (!tenantId) {
     return (
       <div className="space-y-6">
@@ -626,6 +614,7 @@ export default function OrderForm() {
   return (
     <div className="space-y-6">
       {header}
+      {quotationBanner}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Customer */}
@@ -1224,6 +1213,9 @@ export default function OrderForm() {
 
         {errors.status && (
           <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{errors.status}</p>
+        )}
+        {errors.quotation_id && (
+          <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{errors.quotation_id}</p>
         )}
 
         <div className="flex items-center justify-end gap-4">
