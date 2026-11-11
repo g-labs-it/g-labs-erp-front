@@ -1,5 +1,6 @@
 // Shared types, constants and helpers for the order pages.
 // Constants must match OrderConstant on the backend.
+import { printPdf } from "@/lib/pdf";
 import type { OrderInvoice } from "@/pages/invoices/invoices";
 
 // Numbered in the order an order moves through them, so listing them by value follows the flow
@@ -300,4 +301,13 @@ export function formatDateTime(value: string | null | undefined): string {
   return new Date(value).toLocaleString(undefined, {
     year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
   });
+}
+
+// The most orders whose labels print at once (OrderConstant::LABELS_MAX_PER_PRINT)
+export const LABELS_MAX_PER_PRINT = 200;
+
+// Prints the courier labels of the given orders, four to an A4 page. Resolves with an error message when it fails, or null.
+export function printOrderLabels(orderIds: number[]): Promise<string | null> {
+  const query = orderIds.map((id) => `order_ids[]=${id}`).join("&");
+  return printPdf(`/orders/labels?${query}`, "Failed to print the labels");
 }
