@@ -57,3 +57,41 @@ export async function downloadPdf(path: string, filename: string, fallbackError:
     return readError(err, fallbackError);
   }
 }
+
+// The hidden frame of the last printed PDF; replaced on the next print, since the print dialog may still be reading it
+let printFrame: { frame: HTMLIFrameElement; url: string } | null = null;
+
+/**
+ * Opens the browser's print dialog for a PDF from the API, through a hidden frame, so nothing
+ * opens in a new tab. If the browser won't print from the frame, the PDF opens in a new tab instead.
+ * Resolves with an error message when it fails, or null.
+ */
+export async function printPdf(path: string, fallbackError: string): Promise<string | null> {
+  try {
+    const res = await api.get(path, { responseType: "blob" });
+    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+
+    if (printFrame) {
+      printFrame.frame.remove();
+      URL.revokeObjectURL(printFrame.url);
+    }
+
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    frame.onload = () => {
+      try {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      } catch {
+        window.open(url, "_blank");
+      }
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
+    printFrame = { frame, url };
+    return null;
+  } catch (err) {
+    console.error(fallbackError, err);
+    return readError(err, fallbackError);
+  }
+}
