@@ -25,6 +25,7 @@ import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
 import OrderDetailsDialog from "./OrderDetailsDialog";
 import AddPaymentDialog from "./AddPaymentDialog";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
+import QuotationLink from "@/pages/quotations/QuotationLink";
 import {
   DELETABLE_STATUSES,
   DELIVERY_METHODS,
@@ -429,6 +430,11 @@ export default function Orders() {
                         {order.code}
                       </button>
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
+                      {order.quotation && (
+                        <div className="text-xs text-muted-foreground whitespace-nowrap">
+                          from <QuotationLink quotation={order.quotation} />
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{order.recipient_name}</div>
