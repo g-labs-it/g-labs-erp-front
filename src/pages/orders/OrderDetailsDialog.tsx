@@ -16,6 +16,7 @@ import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "./AddPaymentDialog";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
+import QuotationLink from "@/pages/quotations/QuotationLink";
 import {
   canEditOrder,
   PAYMENT_CLOSED_STATUSES,
@@ -190,7 +191,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
             )}
             {order?.quotation && (
               <span className="text-xs font-normal text-muted-foreground">
-                from quotation <span className="font-mono">{order.quotation.code}</span>
+                from quotation <QuotationLink quotation={order.quotation} />
               </span>
             )}
           </DialogTitle>
