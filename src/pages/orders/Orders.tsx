@@ -19,6 +19,7 @@ import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store,
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
+import WhatsAppLink from "@/components/WhatsAppLink";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
@@ -438,8 +439,10 @@ export default function Orders() {
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{order.recipient_name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {order.recipient_phone}{order.city ? ` · ${order.city}` : ""}
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        {order.recipient_phone}
+                        <WhatsAppLink phone={order.recipient_phone} />
+                        {order.city ? ` · ${order.city}` : ""}
                       </div>
                     </td>
                     <td className="px-6 py-4 align-middle">

@@ -16,6 +16,7 @@ import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "./AddPaymentDialog";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
+import WhatsAppLink from "@/components/WhatsAppLink";
 import QuotationLink from "@/pages/quotations/QuotationLink";
 import {
   canEditOrder,
@@ -285,9 +286,15 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                   </span>
                 </h3>
                 <div className="font-medium">{order.recipient_name}</div>
-                <div>
+                <div className="flex flex-wrap items-center gap-1">
                   {order.recipient_phone}
-                  {order.recipient_phone_other && <span className="text-muted-foreground"> / {order.recipient_phone_other}</span>}
+                  <WhatsAppLink phone={order.recipient_phone} />
+                  {order.recipient_phone_other && (
+                    <>
+                      <span className="text-muted-foreground">/ {order.recipient_phone_other}</span>
+                      <WhatsAppLink phone={order.recipient_phone_other} />
+                    </>
+                  )}
                 </div>
                 {order.delivery_address && (
                   <div className="whitespace-pre-line text-muted-foreground">{order.delivery_address}</div>
