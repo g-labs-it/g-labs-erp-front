@@ -188,6 +188,11 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                 {order.status_label}
               </span>
             )}
+            {order?.quotation && (
+              <span className="text-xs font-normal text-muted-foreground">
+                from quotation <span className="font-mono">{order.quotation.code}</span>
+              </span>
+            )}
           </DialogTitle>
         </DialogHeader>
 
