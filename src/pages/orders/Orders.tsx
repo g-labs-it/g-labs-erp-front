@@ -625,8 +625,8 @@ export default function Orders() {
         <AddPaymentDialog
           open={payingOrder !== null}
           onOpenChange={(open) => !open && setPayingOrder(null)}
-          orderId={payingOrder.id}
-          orderCode={payingOrder.code}
+          paymentsUrl={`/orders/${payingOrder.id}/payments`}
+          documentLabel={`Order ${payingOrder.code}`}
           balance={balanceOf(payingOrder)}
           onSaved={refetch}
         />

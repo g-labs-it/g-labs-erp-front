@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -16,8 +17,6 @@ import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import {
   MAX_OPTIONS,
-  PRODUCT_TYPE_PURCHASED,
-  PRODUCT_TYPES,
   Product,
   ProductCategory,
   UNITS,
@@ -50,7 +49,8 @@ interface VariantRow {
 
 interface ProductForm {
   name: string;
-  type: string;
+  is_purchasable: boolean;
+  is_manufacturable: boolean;
   unit: string;
   product_category_id: string;
   description: string;
@@ -60,7 +60,8 @@ interface ProductForm {
 
 const emptyForm: ProductForm = {
   name: "",
-  type: String(PRODUCT_TYPE_PURCHASED),
+  is_purchasable: true,
+  is_manufacturable: false,
   unit: "pcs",
   product_category_id: "",
   description: "",
@@ -139,7 +140,8 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
 
         setForm({
           name: product.name || "",
-          type: String(product.type),
+          is_purchasable: !!product.is_purchasable,
+          is_manufacturable: !!product.is_manufacturable,
           unit: product.unit || "pcs",
           // A deleted category no longer shows up in the relation, so the product goes back to none
           product_category_id: product.category ? String(product.product_category_id) : "",
@@ -261,6 +263,7 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
   const validate = () => {
     const result: Record<string, string> = {};
     if (!form.name.trim()) result.name = "Name is required";
+    if (!form.is_purchasable && !form.is_manufacturable) result.is_purchasable = "Tick Purchased, Manufactured or both";
 
     const names = options.map((o) => o.name.trim().toLowerCase());
     options.forEach((option, index) => {
@@ -290,7 +293,8 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
     const data = new FormData();
     if (productId) data.append("_method", "PUT");
     data.append("name", form.name.trim());
-    data.append("type", form.type);
+    data.append("is_purchasable", form.is_purchasable ? "1" : "0");
+    data.append("is_manufacturable", form.is_manufacturable ? "1" : "0");
     data.append("unit", form.unit);
     data.append("product_category_id", form.product_category_id);
     data.append("description", form.description.trim());
@@ -373,18 +377,28 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="product-type">Type <span className="text-red-500">*</span></Label>
-                <select
-                  id="product-type"
-                  value={form.type}
-                  onChange={(e) => setForm({ ...form, type: e.target.value })}
-                  className={`${selectClass} ${errors.type ? "border-red-500" : "border-input"}`}
-                >
-                  {Object.entries(PRODUCT_TYPES).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-                {errors.type && <p className="text-xs text-destructive">{errors.type}</p>}
+                <Label>How you get it <span className="text-red-500">*</span></Label>
+                <div className="flex h-10 items-center gap-5">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.is_purchasable}
+                      onCheckedChange={(checked) => setForm({ ...form, is_purchasable: checked === true })}
+                    />
+                    Purchased
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.is_manufacturable}
+                      onCheckedChange={(checked) => setForm({ ...form, is_manufacturable: checked === true })}
+                    />
+                    Manufactured
+                  </label>
+                </div>
+                {errors.is_purchasable ? (
+                  <p className="text-xs text-destructive">{errors.is_purchasable}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Tick both if you sometimes buy it and sometimes make it.</p>
+                )}
               </div>
 
               <div className="space-y-2">
