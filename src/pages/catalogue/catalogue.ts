@@ -1,17 +1,16 @@
 // Shared types, constants and formatters for the catalogue pages.
 // Constants must match ProductConstant / StockMovementConstant on the backend.
 
-export const PRODUCT_TYPE_PURCHASED = 1;
-export const PRODUCT_TYPE_MANUFACTURED = 2;
-
-export const PRODUCT_TYPES: Record<number, string> = {
-  [PRODUCT_TYPE_PURCHASED]: "Purchased",
-  [PRODUCT_TYPE_MANUFACTURED]: "Manufactured",
+// A product can be bought (is_purchasable), made (is_manufacturable), or both
+export const PRODUCT_SOURCE_STYLES = {
+  purchasable: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+  manufacturable: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
 };
 
-export const PRODUCT_TYPE_STYLES: Record<number, string> = {
-  [PRODUCT_TYPE_PURCHASED]: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
-  [PRODUCT_TYPE_MANUFACTURED]: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
+// The source filter on the product and stock lists, and the query parameter each value sends
+export const PRODUCT_SOURCE_FILTERS: Record<string, { label: string; param: string }> = {
+  purchasable: { label: "Purchasable", param: "is_purchasable" },
+  manufacturable: { label: "Manufacturable", param: "is_manufacturable" },
 };
 
 export const UNITS = ["pcs", "set", "pair", "box", "roll", "m", "cm", "kg", "g", "l", "ml"];
@@ -58,14 +57,15 @@ export interface ProductVariant {
   stock_quantity: string;
   is_active: number;
   option_values?: OptionValue[];
-  product?: { id: number; code: string; name: string; type: number; unit: string };
+  product?: { id: number; code: string; name: string; is_purchasable: number; is_manufacturable: number; unit: string };
 }
 
 export interface Product {
   id: number;
   code: string;
   name: string;
-  type: number;
+  is_purchasable: number;
+  is_manufacturable: number;
   unit: string;
   product_category_id: number | null;
   description: string | null;

@@ -29,6 +29,7 @@ import PermissionGuard from "@/components/PermissionGuard";
 import { format } from "date-fns";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
+import { normalizePhone } from "@/lib/phone";
 
 interface Customer {
   id: number;
@@ -70,16 +71,6 @@ const emptyForm: CustomerForm = {
 
 const selectClass =
   "flex h-10 w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
-
-// Mirrors PhoneNumberHelper::normalize() on the backend: 077 123 4567, 771234567 and
-// +94771234567 all become 0771234567
-function normalizePhone(phone: string): string {
-  const digits = phone.trim().replace(/[\s\-().]/g, "");
-  const international = digits.match(/^(?:\+|00)?94(\d{9})$/);
-  if (international) return `0${international[1]}`;
-  if (/^\d{9}$/.test(digits) && digits[0] !== "0") return `0${digits}`;
-  return digits;
-}
 
 export default function Customers() {
   const { user: authUser } = useAuth();

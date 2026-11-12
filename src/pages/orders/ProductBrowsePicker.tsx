@@ -11,18 +11,20 @@ interface ProductBrowsePickerProps {
   // Why a variant can't be added (out of stock, already on the order), or null if it can
   unavailableReason: (variant: ProductVariant) => string | null;
   onSelect: (variant: ProductVariant) => void;
+  // Extra product list filters, e.g. { is_purchasable: 1 } on purchases
+  filters?: Record<string, string | number>;
 }
 
 // Pick an item in steps: search the product, then choose a value for each of its options.
 // The variant that matches every chosen value is the one added to the order.
-export default function ProductBrowsePicker({ unavailableReason, onSelect }: ProductBrowsePickerProps) {
+export default function ProductBrowsePicker({ unavailableReason, onSelect, filters }: ProductBrowsePickerProps) {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(false);
   // Chosen option value id per option id
   const [selected, setSelected] = useState<Record<number, number>>({});
 
   const searchProducts = async (term: string): Promise<Product[]> => {
-    const res = await api.get("/products", { params: { search: term || undefined, is_active: 1, per_page: 10 } });
+    const res = await api.get("/products", { params: { search: term || undefined, is_active: 1, ...filters, per_page: 10 } });
     return res.data?.data?.data || [];
   };
 
@@ -50,7 +52,14 @@ export default function ProductBrowsePicker({ unavailableReason, onSelect }: Pro
         .map((variant) => ({
           ...variant,
           product: product
-            ? { id: product.id, code: product.code, name: product.name, type: product.type, unit: product.unit }
+            ? {
+              id: product.id,
+              code: product.code,
+              name: product.name,
+              is_purchasable: product.is_purchasable,
+              is_manufacturable: product.is_manufacturable,
+              unit: product.unit,
+            }
             : undefined,
         })),
     [product]

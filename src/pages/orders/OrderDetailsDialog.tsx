@@ -549,8 +549,8 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
         <AddPaymentDialog
           open={addingPayment}
           onOpenChange={setAddingPayment}
-          orderId={order.id}
-          orderCode={order.code}
+          paymentsUrl={`/orders/${order.id}/payments`}
+          documentLabel={`Order ${order.code}`}
           balance={balance}
           onSaved={paymentSaved}
         />
