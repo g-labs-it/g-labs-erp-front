@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Building2, Layers, Loader2, Package, PackageCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, Building2, FileText, ImageIcon, Layers, Loader2, Package, PackageCheck, Paperclip, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -27,7 +27,15 @@ import {
 } from "@/pages/orders/formHelpers";
 import { DISCOUNT_TYPE_AMOUNT, DISCOUNT_TYPE_PERCENTAGE } from "@/pages/orders/orders";
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
+import PurchaseAttachments from "./PurchaseAttachments";
 import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_PER_PURCHASE,
+  ATTACHMENT_MAX_SIZE_MB,
+  PurchaseAttachment,
+  attachmentError,
+  formatFileSize,
+  uploadPurchaseAttachments,
   PURCHASE_STATUS_DRAFT,
   PURCHASE_STATUS_ORDERED,
   PURCHASE_STATUS_RECEIVED,
@@ -95,6 +103,11 @@ export default function PurchaseForm() {
   const [savingAs, setSavingAs] = useState<number | null>(null);
   const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
   const [itemKind, setItemKind] = useState<ItemKind>("product");
+  // Scanned invoices: picked files are uploaded once a new purchase is saved; an edited purchase
+  // manages its saved files directly
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<PurchaseAttachment[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -104,6 +117,7 @@ export default function PurchaseForm() {
       setForm(emptyForm());
       setRows([]);
       setCode("");
+      setPendingFiles([]);
       return;
     }
 
@@ -118,6 +132,7 @@ export default function PurchaseForm() {
           return;
         }
         setCode(purchase.code);
+        setAttachments(purchase.attachments || []);
         setForm({
           supplier: purchase.supplier ?? null,
           purchase_date: purchase.purchase_date,
@@ -234,6 +249,31 @@ export default function PurchaseForm() {
     rows.some((row) => row.product_variant_id === variant.id) ? "Already added" : null;
   const rawMaterialAdded = (rawMaterial: RawMaterial) => rows.some((row) => row.raw_material_id === rawMaterial.id);
 
+  const reloadAttachments = async () => {
+    if (!purchaseId) return;
+    try {
+      const res = await api.get(`/purchases/${purchaseId}`);
+      setAttachments(res.data?.data?.attachments || []);
+    } catch (err) {
+      console.error("Failed to reload the files", err);
+    }
+  };
+
+  const pickFiles = (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    const problem = files.map(attachmentError).find(Boolean);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (pendingFiles.length + files.length > ATTACHMENT_MAX_PER_PURCHASE) {
+      toast.error(`A purchase can have up to ${ATTACHMENT_MAX_PER_PURCHASE} files.`);
+      return;
+    }
+    setPendingFiles((current) => [...current, ...files]);
+  };
+
   const changeItemPickMode = (mode: ItemPickMode) => {
     setItemPickMode(mode);
     try {
@@ -292,8 +332,25 @@ export default function PurchaseForm() {
 
     try {
       setSavingAs(status);
-      if (purchaseId) await api.put(`/purchases/${purchaseId}`, payload);
-      else await api.post("/purchases", payload);
+      if (purchaseId) {
+        await api.put(`/purchases/${purchaseId}`, payload);
+      } else {
+        const res = await api.post("/purchases", payload);
+        const newPurchase: Purchase = res.data?.data;
+        if (pendingFiles.length > 0) {
+          try {
+            await uploadPurchaseAttachments(newPurchase.id, pendingFiles);
+          } catch (uploadErr) {
+            // The purchase is saved; the files can be added again from its details
+            console.error("Failed to upload the invoice files", uploadErr);
+            toast.error(
+              `Purchase ${newPurchase.code} was saved, but the invoice files couldn't be uploaded: `
+              + (Object.values(fieldErrors(uploadErr))[0] || errorMessage(uploadErr, "upload failed"))
+              + ". Add them from the purchase details."
+            );
+          }
+        }
+      }
       toast.success(
         purchaseId
           ? "Purchase updated successfully"
@@ -712,6 +769,65 @@ export default function PurchaseForm() {
               <span>{formatMoney(total)}</span>
             </div>
           </div>
+        </Card>
+
+        {/* Scanned supplier invoice */}
+        <Card className="p-6 shadow-[var(--shadow-soft)]">
+          {purchaseId ? (
+            <PurchaseAttachments purchaseId={purchaseId} attachments={attachments} onChanged={reloadAttachments} />
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Paperclip className="h-4 w-4 text-muted-foreground" /> Supplier Invoice
+                </h3>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept={ATTACHMENT_ACCEPT}
+                  className="hidden"
+                  onChange={(e) => pickFiles(e.target.files)}
+                />
+                {pendingFiles.length < ATTACHMENT_MAX_PER_PURCHASE && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
+                    <Upload className="mr-1.5 h-4 w-4" /> Add Files
+                  </Button>
+                )}
+              </div>
+              {pendingFiles.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">
+                  Optional. Attach the scanned bill or invoice: JPG, PNG, WebP or PDF, up to {ATTACHMENT_MAX_SIZE_MB} MB each.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {pendingFiles.map((file, index) => (
+                    <li key={`${file.name}-${index}`} className="flex items-center gap-3 px-4 py-2 text-sm">
+                      {file.type === "application/pdf" ? (
+                        <FileText className="h-4 w-4 shrink-0 text-red-500" />
+                      ) : (
+                        <ImageIcon className="h-4 w-4 shrink-0 text-blue-500" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium">{file.name}</div>
+                        <div className="text-xs text-muted-foreground">{formatFileSize(file.size)} · uploaded when you save</div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-red-500 hover:text-red-600"
+                        title="Remove file"
+                        onClick={() => setPendingFiles((current) => current.filter((_, i) => i !== index))}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </Card>
 
         {errors.status && (

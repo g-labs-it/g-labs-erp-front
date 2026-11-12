@@ -14,7 +14,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Banknote } from "lucide-react";
+import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Banknote, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -321,6 +321,15 @@ export default function Purchases() {
                       >
                         {purchase.code}
                       </button>
+                      {Number(purchase.attachments_count) > 0 && (
+                        <span
+                          className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-xs text-muted-foreground"
+                          title={`${purchase.attachments_count} scanned invoice file(s)`}
+                        >
+                          <Paperclip className="h-3 w-3" />
+                          {purchase.attachments_count}
+                        </span>
+                      )}
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDate(purchase.purchase_date)}</div>
                       {purchase.supplier_reference && (
                         <div className="text-xs text-muted-foreground whitespace-nowrap">

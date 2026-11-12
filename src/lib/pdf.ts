@@ -39,6 +39,28 @@ export async function openPdf(path: string | Promise<string>, fallbackError: str
   }
 }
 
+/**
+ * Opens any file from the API (an image or a PDF) in a new tab, with the type the API sends.
+ * Like openPdf(), the tab is opened before the request so it isn't treated as a pop-up.
+ * Resolves with an error message when it fails, or null.
+ */
+export async function openFile(path: string, fallbackError: string): Promise<string | null> {
+  const tab = window.open("", "_blank");
+  try {
+    const res = await api.get(path, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data as Blob);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    // Long enough for the tab to load it
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return null;
+  } catch (err) {
+    tab?.close();
+    console.error(fallbackError, err);
+    return readError(err, fallbackError);
+  }
+}
+
 // Saves a PDF from the API under the given file name. Resolves with an error message when it fails, or null.
 export async function downloadPdf(path: string, filename: string, fallbackError: string): Promise<string | null> {
   try {
