@@ -22,6 +22,9 @@ import OrderForm from "./pages/orders/OrderForm.tsx";
 import Invoices from "./pages/invoices/Invoices.tsx";
 import Quotations from "./pages/quotations/Quotations.tsx";
 import QuotationForm from "./pages/quotations/QuotationForm.tsx";
+import Suppliers from "./pages/purchases/Suppliers.tsx";
+import Purchases from "./pages/purchases/Purchases.tsx";
+import PurchaseForm from "./pages/purchases/PurchaseForm.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -74,6 +77,18 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="edit quotation" />}>
                   <Route path="/quotations/:quotationId/edit" element={<QuotationForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view supplier" />}>
+                  <Route path="/suppliers" element={<Suppliers />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view purchase" />}>
+                  <Route path="/purchases" element={<Purchases />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create purchase" />}>
+                  <Route path="/purchases/create" element={<PurchaseForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit purchase" />}>
+                  <Route path="/purchases/:purchaseId/edit" element={<PurchaseForm />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view invoice" />}>
                   <Route path="/invoices" element={<Invoices />} />

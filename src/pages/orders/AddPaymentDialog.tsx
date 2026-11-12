@@ -20,9 +20,11 @@ import { PAYMENT_REFERENCE_HINTS, PAYMENT_TYPES, PAYMENT_TYPE_CASH } from "./ord
 interface AddPaymentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  orderId: number;
-  orderCode: string;
-  // What is still due on the order; the amount starts here and can't go past it
+  // Where the payment is posted, e.g. /orders/12/payments or /purchases/4/payments
+  paymentsUrl: string;
+  // What the payment is for, shown under the title, e.g. "Order ORD-00012"
+  documentLabel: string;
+  // What is still due; the amount starts here and can't go past it
   balance: number;
   onSaved: () => void;
 }
@@ -42,8 +44,8 @@ const emptyForm = () => ({
   paid_at: today(),
 });
 
-// Records a payment received for an order
-export default function AddPaymentDialog({ open, onOpenChange, orderId, orderCode, balance, onSaved }: AddPaymentDialogProps) {
+// Records a payment received for an order, or made to a supplier for a purchase
+export default function AddPaymentDialog({ open, onOpenChange, paymentsUrl, documentLabel, balance, onSaved }: AddPaymentDialogProps) {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -79,7 +81,7 @@ export default function AddPaymentDialog({ open, onOpenChange, orderId, orderCod
 
     try {
       setSaving(true);
-      await api.post(`/orders/${orderId}/payments`, {
+      await api.post(paymentsUrl, {
         amount: Number(form.amount),
         payment_method: Number(form.payment_method),
         reference: form.reference.trim() || null,
@@ -109,7 +111,7 @@ export default function AddPaymentDialog({ open, onOpenChange, orderId, orderCod
         <DialogHeader>
           <DialogTitle>Add Payment</DialogTitle>
           <DialogDescription>
-            Order {orderCode} · Balance Rs. {formatMoney(balance)}
+            {documentLabel} · Balance Rs. {formatMoney(balance)}
           </DialogDescription>
         </DialogHeader>
 
