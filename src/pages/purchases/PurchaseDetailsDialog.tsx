@@ -283,7 +283,17 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, purchaseId, 
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-2 whitespace-nowrap">{formatMoney(item.unit_cost)}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {formatMoney(item.unit_cost)}
+                        {item.landed_cost !== null && Number(item.landed_cost) !== Number(item.unit_cost) && (
+                          <div
+                            className="text-xs text-muted-foreground"
+                            title="Unit cost after the discount and delivery fee are shared out. This is what goes into the average cost."
+                          >
+                            Landed {formatMoney(item.landed_cost)}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-2 whitespace-nowrap">
                         {formatQty(item.quantity)}{item.raw_material?.unit ? ` ${item.raw_material.unit}` : ""}
                       </td>

@@ -15,6 +15,7 @@ import { Search, Loader2, X, Building2, Package, ArrowDownUp, History } from "lu
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
+import { usePermission } from "@/hooks/usePermission";
 import { format } from "date-fns";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -24,6 +25,7 @@ import {
   PRODUCT_SOURCE_FILTERS,
   ProductVariant,
   StockMovement,
+  formatMoney,
   formatQty,
   selectClass,
   variantTitle,
@@ -34,6 +36,7 @@ interface AdjustForm {
   type: string;
   direction: "add" | "remove";
   quantity: string;
+  unitCost: string;
   remarks: string;
 }
 
@@ -41,12 +44,15 @@ const emptyAdjustForm: AdjustForm = {
   type: String(MOVEMENT_STOCK_IN),
   direction: "add",
   quantity: "",
+  unitCost: "",
   remarks: "",
 };
 
 export default function Stock() {
   const { user: authUser } = useAuth();
   const tenantId = getEffectiveTenantId(authUser);
+  // Costs are purchase information, so only those who can see purchases see them
+  const canViewCost = usePermission("view purchase");
 
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -155,6 +161,7 @@ export default function Stock() {
 
     const errors: Record<string, string> = {};
     if (!adjustForm.quantity || Number(adjustForm.quantity) <= 0) errors.quantity = "Enter a quantity above zero";
+    if (isStockIn && adjustForm.unitCost !== "" && Number(adjustForm.unitCost) < 0) errors.unit_cost = "The unit cost can't be negative";
     setAdjustErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -163,6 +170,7 @@ export default function Stock() {
       product_variant_id: adjustVariant.id,
       type: Number(adjustForm.type),
       quantity: !isStockIn && adjustForm.direction === "remove" ? -quantity : quantity,
+      unit_cost: isStockIn && adjustForm.unitCost !== "" ? Number(adjustForm.unitCost) : null,
       remarks: adjustForm.remarks.trim() || null,
     };
 
@@ -286,19 +294,20 @@ export default function Stock() {
                 <th className="px-6 py-3 font-medium">PRODUCT</th>
                 <th className="px-6 py-3 font-medium">TYPE</th>
                 <th className="px-6 py-3 font-medium text-right">ON HAND</th>
+                {canViewCost && <th className="px-6 py-3 font-medium text-right">AVG COST</th>}
                 <th className="px-6 py-3 font-medium text-right">ACTIONS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center">
+                  <td colSpan={canViewCost ? 7 : 6} className="px-6 py-12 text-center">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
                   </td>
                 </tr>
               ) : variants.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={canViewCost ? 7 : 6} className="px-6 py-8 text-center text-muted-foreground">
                     No variants found.
                   </td>
                 </tr>
@@ -332,6 +341,11 @@ export default function Stock() {
                       <td className={`px-6 py-4 align-middle text-right whitespace-nowrap font-medium ${stock <= 0 ? "text-red-600 dark:text-red-400" : ""}`}>
                         {formatQty(stock)} {variant.product?.unit}
                       </td>
+                      {canViewCost && (
+                        <td className="px-6 py-4 align-middle text-right whitespace-nowrap text-muted-foreground">
+                          {Number(variant.average_cost) > 0 ? formatMoney(variant.average_cost) : "-"}
+                        </td>
+                      )}
                       <td className="px-6 py-4 text-right align-middle">
                         <div className="flex items-center justify-end gap-2">
                           <PermissionGuard requires="create stock movement">
@@ -440,6 +454,7 @@ export default function Stock() {
                 <div className="font-medium">{variantTitle(adjustVariant)}</div>
                 <div className="text-xs text-muted-foreground">
                   {adjustVariant.sku} · On hand {formatQty(adjustVariant.stock_quantity)} {adjustVariant.product?.unit}
+                  {canViewCost && Number(adjustVariant.average_cost) > 0 && ` · Avg cost ${formatMoney(adjustVariant.average_cost)}`}
                 </div>
               </div>
 
@@ -489,6 +504,26 @@ export default function Stock() {
                   {adjustErrors.quantity && <p className="text-xs text-destructive">{adjustErrors.quantity}</p>}
                 </div>
 
+                {isStockIn && canViewCost && (
+                  <div className="space-y-2">
+                    <Label htmlFor="adjust-unit-cost">Unit Cost</Label>
+                    <Input
+                      id="adjust-unit-cost"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={adjustForm.unitCost}
+                      onChange={(e) => setAdjustForm({ ...adjustForm, unitCost: e.target.value })}
+                      className={adjustErrors.unit_cost ? "border-red-500 focus-visible:ring-red-500" : ""}
+                    />
+                    {adjustErrors.unit_cost ? (
+                      <p className="text-xs text-destructive">{adjustErrors.unit_cost}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Updates the average cost. Leave empty to keep it as is.</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="adjust-remarks">Remarks</Label>
@@ -543,6 +578,7 @@ export default function Stock() {
                       <th className="px-4 py-2 font-medium">TYPE</th>
                       <th className="px-4 py-2 font-medium text-right">QTY</th>
                       <th className="px-4 py-2 font-medium text-right">BALANCE</th>
+                      {canViewCost && <th className="px-4 py-2 font-medium text-right">UNIT COST</th>}
                       <th className="px-4 py-2 font-medium">REMARKS</th>
                       <th className="px-4 py-2 font-medium">BY</th>
                     </tr>
@@ -562,6 +598,11 @@ export default function Stock() {
                             {quantity > 0 ? "+" : ""}{formatQty(quantity)}
                           </td>
                           <td className="px-4 py-2 text-right whitespace-nowrap">{formatQty(movement.balance_after)}</td>
+                          {canViewCost && (
+                            <td className="px-4 py-2 text-right whitespace-nowrap text-muted-foreground">
+                              {movement.unit_cost !== null && Number(movement.unit_cost) > 0 ? formatMoney(movement.unit_cost) : "-"}
+                            </td>
+                          )}
                           <td className="px-4 py-2 text-muted-foreground max-w-[200px] truncate" title={movement.remarks || ""}>
                             {movement.remarks || "-"}
                           </td>
@@ -571,7 +612,7 @@ export default function Stock() {
                     })}
                     {!historyLoading && movements.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
+                        <td colSpan={canViewCost ? 7 : 6} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
                       </tr>
                     )}
                   </tbody>

@@ -102,6 +102,7 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 - `ProductFormDialog` edits a product, its options and its variants in one form. The variant table is derived from the options (every combination) minus the combinations removed by hand. Rows are keyed by the lower-cased values, so typed prices survive option edits. It saves in one multipart request; an edit is sent as `POST` with `_method=PUT`.
 - Backend field errors for rows come back as `product_variants.<i>.<field>`, where `<i>` is the row's position in the submitted list (the visible rows), and are shown under that cell.
 - Stock only changes through the Stock page (stock in, adjustment); quantities can be fractional (units like m or kg), so format them with `formatQty()`.
+- **Average cost** (`average_cost` on variants and raw materials, `unit_cost` on movements, `landed_cost` on purchase items) is shown only to users with `view purchase` (`canViewCost`), the same people who see purchase costs: an Avg Cost column on the Stock and Raw Materials lists, a Unit Cost column in the stock history, an optional Unit Cost on Stock In, an opening unit cost when adding a variant or raw material, and the landed cost under a purchase line's unit cost when it differs. Others never send a cost, so their stock-ins leave the average as it is. The API still returns these fields to everyone.
 
 ### Orders (`src/pages/orders/`)
 

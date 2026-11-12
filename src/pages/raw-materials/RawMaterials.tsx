@@ -26,9 +26,10 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
+import { usePermission } from "@/hooks/usePermission";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
-import { UNITS, formatQty, selectClass } from "@/pages/catalogue/catalogue";
+import { UNITS, formatMoney, formatQty, selectClass } from "@/pages/catalogue/catalogue";
 import {
   RAW_MATERIAL_MOVEMENT_ADJUSTMENT,
   RAW_MATERIAL_MOVEMENT_STOCK_IN,
@@ -43,6 +44,7 @@ interface RawMaterialForm {
   unit: string;
   reorder_level: string;
   opening_stock: string;
+  opening_cost: string;
   remarks: string;
   status: string;
 }
@@ -54,6 +56,7 @@ const emptyForm: RawMaterialForm = {
   unit: "pcs",
   reorder_level: "",
   opening_stock: "",
+  opening_cost: "",
   remarks: "",
   status: "1",
 };
@@ -62,6 +65,7 @@ interface AdjustForm {
   type: string;
   direction: "add" | "remove";
   quantity: string;
+  unitCost: string;
   remarks: string;
 }
 
@@ -69,12 +73,15 @@ const emptyAdjustForm: AdjustForm = {
   type: String(RAW_MATERIAL_MOVEMENT_STOCK_IN),
   direction: "add",
   quantity: "",
+  unitCost: "",
   remarks: "",
 };
 
 export default function RawMaterials() {
   const { user: authUser } = useAuth();
   const tenantId = getEffectiveTenantId(authUser);
+  // Costs are purchase information, so only those who can see purchases see them
+  const canViewCost = usePermission("view purchase");
 
   const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]);
   const [loading, setLoading] = useState(true);
@@ -191,6 +198,7 @@ export default function RawMaterials() {
       unit: rawMaterial.unit,
       reorder_level: rawMaterial.reorder_level !== null ? String(Number(rawMaterial.reorder_level)) : "",
       opening_stock: "",
+      opening_cost: "",
       remarks: rawMaterial.remarks || "",
       status: String(rawMaterial.is_active ?? 1),
     });
@@ -204,6 +212,7 @@ export default function RawMaterials() {
     if (!form.name.trim()) errors.name = "Name is required";
     if (form.reorder_level !== "" && Number(form.reorder_level) < 0) errors.reorder_level = "Can't be negative";
     if (form.opening_stock !== "" && Number(form.opening_stock) < 0) errors.opening_stock = "Can't be negative";
+    if (form.opening_cost !== "" && Number(form.opening_cost) < 0) errors.opening_cost = "Can't be negative";
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -212,7 +221,10 @@ export default function RawMaterials() {
       category: form.category.trim() || null,
       unit: form.unit,
       reorder_level: form.reorder_level === "" ? null : Number(form.reorder_level),
-      ...(form.id ? {} : { opening_stock: form.opening_stock === "" ? null : Number(form.opening_stock) }),
+      ...(form.id ? {} : {
+        opening_stock: form.opening_stock === "" ? null : Number(form.opening_stock),
+        opening_cost: form.opening_cost === "" ? null : Number(form.opening_cost),
+      }),
       remarks: form.remarks.trim() || null,
       is_active: Number(form.status),
     };
@@ -266,6 +278,7 @@ export default function RawMaterials() {
 
     const errors: Record<string, string> = {};
     if (!adjustForm.quantity || Number(adjustForm.quantity) <= 0) errors.quantity = "Enter a quantity above zero";
+    if (isStockIn && adjustForm.unitCost !== "" && Number(adjustForm.unitCost) < 0) errors.unit_cost = "The unit cost can't be negative";
     setAdjustErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -277,6 +290,7 @@ export default function RawMaterials() {
         raw_material_id: adjustRawMaterial.id,
         type: Number(adjustForm.type),
         quantity: !isStockIn && adjustForm.direction === "remove" ? -quantity : quantity,
+        unit_cost: isStockIn && adjustForm.unitCost !== "" ? Number(adjustForm.unitCost) : null,
         remarks: adjustForm.remarks.trim() || null,
       });
       toast.success("Stock updated successfully");
@@ -394,6 +408,7 @@ export default function RawMaterials() {
                 <th className="px-6 py-3 font-medium">CODE</th>
                 <th className="px-6 py-3 font-medium">NAME</th>
                 <th className="px-6 py-3 font-medium text-right">STOCK</th>
+                {canViewCost && <th className="px-6 py-3 font-medium text-right">AVG COST</th>}
                 <th className="px-6 py-3 font-medium text-right">REORDER AT</th>
                 <th className="px-6 py-3 font-medium">STATUS</th>
                 <th className="px-6 py-3 font-medium text-right">ACTIONS</th>
@@ -402,13 +417,13 @@ export default function RawMaterials() {
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center">
+                  <td colSpan={canViewCost ? 8 : 7} className="px-6 py-12 text-center">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
                   </td>
                 </tr>
               ) : rawMaterials.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={canViewCost ? 8 : 7} className="px-6 py-8 text-center text-muted-foreground">
                     No raw materials found.
                   </td>
                 </tr>
@@ -437,6 +452,11 @@ export default function RawMaterials() {
                         {formatQty(rawMaterial.stock_quantity)} {rawMaterial.unit}
                       </span>
                     </td>
+                    {canViewCost && (
+                      <td className="px-6 py-4 align-middle text-right whitespace-nowrap text-muted-foreground">
+                        {Number(rawMaterial.average_cost) > 0 ? formatMoney(rawMaterial.average_cost) : "-"}
+                      </td>
+                    )}
                     <td className="px-6 py-4 align-middle text-right whitespace-nowrap text-muted-foreground">
                       {rawMaterial.reorder_level !== null ? `${formatQty(rawMaterial.reorder_level)} ${rawMaterial.unit}` : "-"}
                     </td>
@@ -660,6 +680,23 @@ export default function RawMaterials() {
                 </div>
               )}
 
+              {!form.id && canViewCost && (
+                <div className="space-y-2">
+                  <Label htmlFor="rm-opening-cost">Opening Unit Cost</Label>
+                  <Input
+                    id="rm-opening-cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={form.opening_cost}
+                    onChange={(e) => setForm({ ...form, opening_cost: e.target.value })}
+                    className={errorClass(formErrors, "opening_cost")}
+                  />
+                  {formErrors.opening_cost && <p className="text-xs text-destructive">{formErrors.opening_cost}</p>}
+                </div>
+              )}
+
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="rm-remarks">Remarks</Label>
                 <Textarea
@@ -705,6 +742,7 @@ export default function RawMaterials() {
                 <div className="font-medium">{adjustRawMaterial.name}</div>
                 <div className="text-xs text-muted-foreground">
                   {adjustRawMaterial.code} · On hand {formatQty(adjustRawMaterial.stock_quantity)} {adjustRawMaterial.unit}
+                  {canViewCost && Number(adjustRawMaterial.average_cost) > 0 && ` · Avg cost ${formatMoney(adjustRawMaterial.average_cost)}`}
                 </div>
               </div>
 
@@ -753,6 +791,27 @@ export default function RawMaterials() {
                   />
                   {adjustErrors.quantity && <p className="text-xs text-destructive">{adjustErrors.quantity}</p>}
                 </div>
+
+                {isStockIn && canViewCost && (
+                  <div className="space-y-2">
+                    <Label htmlFor="adjust-unit-cost">Unit Cost</Label>
+                    <Input
+                      id="adjust-unit-cost"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={adjustForm.unitCost}
+                      onChange={(e) => setAdjustForm({ ...adjustForm, unitCost: e.target.value })}
+                      className={errorClass(adjustErrors, "unit_cost")}
+                    />
+                    {adjustErrors.unit_cost ? (
+                      <p className="text-xs text-destructive">{adjustErrors.unit_cost}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Updates the average cost. Leave empty to keep it as is.</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="adjust-remarks">Remarks</Label>
@@ -807,6 +866,7 @@ export default function RawMaterials() {
                       <th className="px-4 py-2 font-medium">TYPE</th>
                       <th className="px-4 py-2 font-medium text-right">QTY</th>
                       <th className="px-4 py-2 font-medium text-right">BALANCE</th>
+                      {canViewCost && <th className="px-4 py-2 font-medium text-right">UNIT COST</th>}
                       <th className="px-4 py-2 font-medium">REMARKS</th>
                       <th className="px-4 py-2 font-medium">BY</th>
                     </tr>
@@ -826,6 +886,11 @@ export default function RawMaterials() {
                             {quantity > 0 ? "+" : ""}{formatQty(quantity)}
                           </td>
                           <td className="px-4 py-2 text-right whitespace-nowrap">{formatQty(movement.balance_after)}</td>
+                          {canViewCost && (
+                            <td className="px-4 py-2 text-right whitespace-nowrap text-muted-foreground">
+                              {movement.unit_cost !== null && Number(movement.unit_cost) > 0 ? formatMoney(movement.unit_cost) : "-"}
+                            </td>
+                          )}
                           <td className="px-4 py-2 text-muted-foreground max-w-[200px] truncate" title={movement.remarks || ""}>
                             {movement.remarks || "-"}
                           </td>
@@ -835,7 +900,7 @@ export default function RawMaterials() {
                     })}
                     {!historyLoading && movements.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
+                        <td colSpan={canViewCost ? 7 : 6} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
                       </tr>
                     )}
                   </tbody>
