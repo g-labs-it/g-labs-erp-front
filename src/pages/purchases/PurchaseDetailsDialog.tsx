@@ -13,6 +13,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "@/pages/orders/AddPaymentDialog";
+import PurchaseAttachments from "./PurchaseAttachments";
 import { DISCOUNT_TYPE_PERCENTAGE, PAYMENT_STATUS_STYLES, formatDate, formatDateTime, itemTitle } from "@/pages/orders/orders";
 import {
   PURCHASE_PAYABLE_STATUSES,
@@ -302,6 +303,9 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, purchaseId, 
                 <div className="flex justify-between font-medium"><span>Balance due</span><span>{formatMoney(balance)}</span></div>
               </div>
             </div>
+
+            {/* Scanned supplier invoice */}
+            <PurchaseAttachments purchaseId={purchase.id} attachments={purchase.attachments || []} onChanged={refresh} />
 
             {/* Payments */}
             <div className="space-y-2">

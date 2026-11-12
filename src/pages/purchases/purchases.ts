@@ -1,5 +1,6 @@
 // Shared types, constants and helpers for the supplier and purchase pages.
 // Constants must match PurchaseConstant on the backend.
+import api from "@/lib/api";
 import type { OrderPayment } from "@/pages/orders/orders";
 
 // Numbered in the order a purchase moves through them
@@ -100,6 +101,43 @@ export interface PurchaseItem {
   } | null;
 }
 
+// A scanned supplier invoice or bill attached to a purchase (PurchaseAttachmentConstant)
+export interface PurchaseAttachment {
+  id: number;
+  purchase_id: number;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  created_at: string;
+  created_by?: { id: number; name: string } | null;
+}
+
+export const ATTACHMENT_MAX_PER_PURCHASE = 10;
+export const ATTACHMENT_MAX_SIZE_MB = 5;
+export const ATTACHMENT_ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
+const ATTACHMENT_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "pdf"];
+
+// Why a picked file can't be uploaded, or null if it can
+export function attachmentError(file: File): string | null {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!ATTACHMENT_EXTENSIONS.includes(extension)) return `${file.name}: upload a JPG, PNG, WebP or PDF file.`;
+  if (file.size > ATTACHMENT_MAX_SIZE_MB * 1024 * 1024) return `${file.name}: each file can be up to ${ATTACHMENT_MAX_SIZE_MB} MB.`;
+  return null;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// Uploads files to a purchase in one request
+export function uploadPurchaseAttachments(purchaseId: number, files: File[]) {
+  const data = new FormData();
+  files.forEach((file) => data.append("files[]", file));
+  return api.post(`/purchases/${purchaseId}/attachments`, data);
+}
+
 // A payment to the supplier; the same shape as an order payment
 export type PurchasePayment = OrderPayment;
 
@@ -124,9 +162,11 @@ export interface Purchase {
   remarks: string | null;
   created_at: string;
   items_count?: number;
+  attachments_count?: number;
   supplier?: SupplierSummary | null;
   items?: PurchaseItem[];
   payments?: PurchasePayment[];
+  attachments?: PurchaseAttachment[];
   created_by?: { id: number; name: string } | null;
   updated_by?: { id: number; name: string } | null;
 }
