@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Building2, Loader2, Package, PackageCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, Building2, Layers, Loader2, Package, PackageCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -26,23 +26,31 @@ import {
   toNumber,
 } from "@/pages/orders/formHelpers";
 import { DISCOUNT_TYPE_AMOUNT, DISCOUNT_TYPE_PERCENTAGE } from "@/pages/orders/orders";
+import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import {
   PURCHASE_STATUS_DRAFT,
   PURCHASE_STATUS_ORDERED,
   PURCHASE_STATUS_RECEIVED,
   Purchase,
+  SUPPLIER_TYPE_RAW_MATERIAL,
   SupplierSummary,
   canEditPurchase,
   todayDate,
 } from "./purchases";
 
+// What a purchase line is: a product variant or a raw material
+type ItemKind = "product" | "raw";
+
 interface ItemRow {
   key: string;
   id: number | null;
-  product_variant_id: number;
+  kind: ItemKind;
+  product_variant_id: number | null;
+  raw_material_id: number | null;
   title: string;
   sku: string;
   image_url: string | null;
+  unit: string;
   // Current stock, for information
   stock: number;
   unit_cost: string;
@@ -86,6 +94,7 @@ export default function PurchaseForm() {
   // The status a new purchase is being saved as, while the request runs
   const [savingAs, setSavingAs] = useState<number | null>(null);
   const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
+  const [itemKind, setItemKind] = useState<ItemKind>("product");
 
   useEffect(() => {
     if (!tenantId) return;
@@ -121,11 +130,14 @@ export default function PurchaseForm() {
         setRows((purchase.items || []).map((item) => ({
           key: `item-${item.id}`,
           id: item.id,
+          kind: item.raw_material_id ? "raw" : "product",
           product_variant_id: item.product_variant_id,
+          raw_material_id: item.raw_material_id,
           title: item.variant_name ? `${item.product_name} - ${item.variant_name}` : item.product_name,
           sku: item.sku,
           image_url: item.product_variant?.image_url ?? null,
-          stock: Number(item.product_variant?.stock_quantity ?? 0),
+          unit: item.raw_material?.unit ?? "",
+          stock: Number(item.raw_material?.stock_quantity ?? item.product_variant?.stock_quantity ?? 0),
           unit_cost: String(Number(item.unit_cost)),
           quantity: String(Number(item.quantity)),
         })));
@@ -140,12 +152,22 @@ export default function PurchaseForm() {
   }, [purchaseId, tenantId]);
 
   const searchSuppliers = async (term: string): Promise<SupplierSummary[]> => {
-    const res = await api.get("/suppliers", { params: { search: term || undefined, is_active: 1, per_page: 10 } });
+    const res = await api.get("/suppliers", {
+      params: { search: term || undefined, type: SUPPLIER_TYPE_RAW_MATERIAL, is_active: 1, per_page: 10 },
+    });
     return res.data?.data?.data || [];
   };
 
+  // Only products marked as purchasable can be bought
   const searchVariants = async (term: string): Promise<ProductVariant[]> => {
-    const res = await api.get("/product-variants", { params: { search: term || undefined, is_active: 1, per_page: 10 } });
+    const res = await api.get("/product-variants", {
+      params: { search: term || undefined, is_active: 1, is_purchasable: 1, per_page: 10 },
+    });
+    return res.data?.data?.data || [];
+  };
+
+  const searchRawMaterials = async (term: string): Promise<RawMaterial[]> => {
+    const res = await api.get("/raw-materials", { params: { search: term || undefined, is_active: 1, per_page: 10 } });
     return res.data?.data?.data || [];
   };
 
@@ -158,27 +180,44 @@ export default function PurchaseForm() {
     });
   };
 
-  const addVariant = (variant: ProductVariant) => {
-    setRows((current) => [
-      ...current,
-      {
-        key: `variant-${variant.id}-${Date.now()}`,
-        id: null,
-        product_variant_id: variant.id,
-        title: variantTitle(variant),
-        sku: variant.sku,
-        image_url: variant.image_url,
-        stock: Number(variant.stock_quantity),
-        unit_cost: "",
-        quantity: "1",
-      },
-    ]);
+  const addRow = (row: ItemRow) => {
+    setRows((current) => [...current, row]);
     setErrors((e) => {
       const next = { ...e };
       delete next.purchase_items;
       return next;
     });
   };
+
+  const addVariant = (variant: ProductVariant) => addRow({
+    key: `variant-${variant.id}-${Date.now()}`,
+    id: null,
+    kind: "product",
+    product_variant_id: variant.id,
+    raw_material_id: null,
+    title: variantTitle(variant),
+    sku: variant.sku,
+    image_url: variant.image_url,
+    unit: variant.product?.unit ?? "",
+    stock: Number(variant.stock_quantity),
+    unit_cost: "",
+    quantity: "1",
+  });
+
+  const addRawMaterial = (rawMaterial: RawMaterial) => addRow({
+    key: `raw-${rawMaterial.id}-${Date.now()}`,
+    id: null,
+    kind: "raw",
+    product_variant_id: null,
+    raw_material_id: rawMaterial.id,
+    title: rawMaterial.name,
+    sku: rawMaterial.code,
+    image_url: null,
+    unit: rawMaterial.unit,
+    stock: Number(rawMaterial.stock_quantity),
+    unit_cost: "",
+    quantity: "1",
+  });
 
   const updateRow = (key: string, changes: Partial<ItemRow>) => {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...changes } : row)));
@@ -193,6 +232,7 @@ export default function PurchaseForm() {
   // Each variant goes on a purchase once; out-of-stock ones are exactly what gets bought
   const unavailableReason = (variant: ProductVariant) =>
     rows.some((row) => row.product_variant_id === variant.id) ? "Already added" : null;
+  const rawMaterialAdded = (rawMaterial: RawMaterial) => rows.some((row) => row.raw_material_id === rawMaterial.id);
 
   const changeItemPickMode = (mode: ItemPickMode) => {
     setItemPickMode(mode);
@@ -244,7 +284,7 @@ export default function PurchaseForm() {
       remarks: form.remarks.trim() || null,
       purchase_items: rows.map((row) => ({
         ...(row.id ? { id: row.id } : {}),
-        product_variant_id: row.product_variant_id,
+        ...(row.kind === "raw" ? { raw_material_id: row.raw_material_id } : { product_variant_id: row.product_variant_id }),
         unit_cost: toNumber(row.unit_cost),
         quantity: toNumber(row.quantity),
       })),
@@ -348,11 +388,11 @@ export default function PurchaseForm() {
           ) : (
             <SearchPicker<SupplierSummary>
               id="purchase-supplier"
-              placeholder="Search suppliers by name, code or phone..."
+              placeholder="Search raw material suppliers by name, code or phone..."
               search={searchSuppliers}
               itemKey={(supplier) => supplier.id}
               onSelect={selectSupplier}
-              emptyText="No active suppliers found. Add one on the Suppliers page."
+              emptyText="No active raw material suppliers found. Add one on the Suppliers page."
               renderItem={(supplier) => (
                 <div className="flex items-center justify-between gap-3">
                   <span>
@@ -397,36 +437,84 @@ export default function PurchaseForm() {
         {/* Items */}
         <Card className="space-y-3 p-6 shadow-[var(--shadow-soft)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold">Items <span className="text-red-500">*</span></h3>
-            <div
-              role="radiogroup"
-              aria-label="How to add items"
-              className="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5"
-            >
-              {ITEM_PICK_MODES.map((mode) => {
-                const active = itemPickMode === mode.value;
-                return (
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-sm font-semibold">Items <span className="text-red-500">*</span></h3>
+              <div
+                role="radiogroup"
+                aria-label="What to add"
+                className="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5"
+              >
+                {([["product", "Products"], ["raw", "Raw Materials"]] as [ItemKind, string][]).map(([kind, label]) => (
                   <button
-                    key={mode.value}
+                    key={kind}
                     type="button"
                     role="radio"
-                    aria-checked={active}
-                    title={mode.title}
-                    onClick={() => changeItemPickMode(mode.value)}
+                    aria-checked={itemKind === kind}
+                    onClick={() => setItemKind(kind)}
                     className={`h-full rounded px-2.5 text-xs font-semibold transition-colors ${
-                      active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      itemKind === kind ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    {mode.label}
+                    {label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
+            {itemKind === "product" && (
+              <div
+                role="radiogroup"
+                aria-label="How to add items"
+                className="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5"
+              >
+                {ITEM_PICK_MODES.map((mode) => {
+                  const active = itemPickMode === mode.value;
+                  return (
+                    <button
+                      key={mode.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={mode.title}
+                      onClick={() => changeItemPickMode(mode.value)}
+                      className={`h-full rounded px-2.5 text-xs font-semibold transition-colors ${
+                        active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="max-w-2xl">
-            {itemPickMode === "browse" ? (
-              <ProductBrowsePicker unavailableReason={unavailableReason} onSelect={addVariant} />
+            {itemKind === "raw" ? (
+              <SearchPicker<RawMaterial>
+                id="purchase-raw-material-search"
+                placeholder="Add a raw material by name, code or category..."
+                search={searchRawMaterials}
+                itemKey={(rawMaterial) => rawMaterial.id}
+                onSelect={addRawMaterial}
+                isDisabled={rawMaterialAdded}
+                emptyText="No active raw materials found. Add one on the Raw Materials page."
+                renderItem={(rawMaterial) => (
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-amber-50 dark:bg-amber-900/20">
+                      <Layers className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{rawMaterial.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-mono">{rawMaterial.code}</span> · {formatQty(rawMaterial.stock_quantity)} {rawMaterial.unit} in stock
+                        {rawMaterialAdded(rawMaterial) && <span> · Already added</span>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              />
+            ) : itemPickMode === "browse" ? (
+              <ProductBrowsePicker unavailableReason={unavailableReason} onSelect={addVariant} filters={{ is_purchasable: 1 }} />
             ) : (
               <SearchPicker<ProductVariant>
                 id="purchase-item-search"
@@ -435,7 +523,7 @@ export default function PurchaseForm() {
                 itemKey={(variant) => variant.id}
                 onSelect={addVariant}
                 isDisabled={(variant) => unavailableReason(variant) !== null}
-                emptyText="No active products found."
+                emptyText="No purchasable products found."
                 renderItem={(variant) => (
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
@@ -473,7 +561,7 @@ export default function PurchaseForm() {
                 {rows.length === 0 ? (
                   <tr>
                     <td colSpan={5} className={`px-3 py-8 text-center ${errors.purchase_items ? "text-destructive" : "text-muted-foreground"}`}>
-                      {errors.purchase_items || "Search above to add the products you are buying."}
+                      {errors.purchase_items || "Search above to add the products and raw materials you are buying."}
                     </td>
                   </tr>
                 ) : (
@@ -481,17 +569,28 @@ export default function PurchaseForm() {
                     <tr key={row.key} className="align-top">
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border ${
+                            row.kind === "raw" ? "bg-amber-50 dark:bg-amber-900/20" : "bg-muted/40"
+                          }`}>
                             {row.image_url ? (
                               <img src={row.image_url} alt="" className="h-full w-full object-cover" />
+                            ) : row.kind === "raw" ? (
+                              <Layers className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                             ) : (
                               <Package className="h-4 w-4 text-muted-foreground" />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-medium">{row.title}</div>
+                            <div className="font-medium">
+                              {row.title}
+                              {row.kind === "raw" && (
+                                <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
+                                  Raw material
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-muted-foreground">
-                              <span className="font-mono">{row.sku}</span> · {formatQty(row.stock)} in stock
+                              <span className="font-mono">{row.sku}</span> · {formatQty(row.stock)}{row.unit ? ` ${row.unit}` : ""} in stock
                             </div>
                             {errors[`purchase_items.${index}.product_variant_id`] && (
                               <p className="text-xs text-destructive">{errors[`purchase_items.${index}.product_variant_id`]}</p>

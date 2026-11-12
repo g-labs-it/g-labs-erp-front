@@ -22,14 +22,14 @@ import { errorMessage } from "@/lib/apiErrors";
 import { checkPermission } from "@/hooks/usePermission";
 import ProductFormDialog from "./ProductFormDialog";
 import {
-  PRODUCT_TYPE_STYLES,
-  PRODUCT_TYPES,
+  PRODUCT_SOURCE_FILTERS,
   Product,
   ProductCategory,
   formatMoney,
   formatQty,
   selectClass,
 } from "./catalogue";
+import ProductSourceBadges from "./ProductSourceBadges";
 
 function priceRange(product: Product): string {
   const prices = (product.variants || [])
@@ -55,7 +55,7 @@ export default function Products() {
   const [submitLoading, setSubmitLoading] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
 
   // Pagination states
@@ -78,7 +78,7 @@ export default function Products() {
     }
     fetchProducts({ page: currentPage, per_page: perPage });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, perPage, tenantId, typeFilter, categoryFilter]);
+  }, [currentPage, perPage, tenantId, sourceFilter, categoryFilter]);
 
   useEffect(() => {
     if (!tenantId || !checkPermission(authUser, "view product category")) {
@@ -97,7 +97,7 @@ export default function Products() {
       const params: Record<string, string | number> = {};
       const term = filters.search ?? search;
       if (term) params.search = term;
-      if (typeFilter) params.type = typeFilter;
+      if (sourceFilter) params[PRODUCT_SOURCE_FILTERS[sourceFilter].param] = 1;
       if (categoryFilter) params.product_category_id = categoryFilter;
       if (filters.page) params.page = filters.page;
       if (filters.per_page) params.per_page = filters.per_page;
@@ -142,10 +142,10 @@ export default function Products() {
 
   const handleClearSearch = () => {
     setSearch("");
-    setTypeFilter("");
+    setSourceFilter("");
     setCategoryFilter("");
     setCurrentPage(1);
-    if (!typeFilter && !categoryFilter) fetchProducts({ search: "", page: 1, per_page: perPage });
+    if (!sourceFilter && !categoryFilter) fetchProducts({ search: "", page: 1, per_page: perPage });
   };
 
   const refetch = () => fetchProducts({ page: currentPage, per_page: perPage });
@@ -219,17 +219,17 @@ export default function Products() {
             </div>
 
             <div className="space-y-1.5 min-w-[180px]">
-              <Label htmlFor="filter-type" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Type
+              <Label htmlFor="filter-source" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Source
               </Label>
               <select
-                id="filter-type"
-                value={typeFilter}
-                onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+                id="filter-source"
+                value={sourceFilter}
+                onChange={(e) => { setSourceFilter(e.target.value); setCurrentPage(1); }}
                 className={`${selectClass} border-input`}
               >
-                <option value="">All Types</option>
-                {Object.entries(PRODUCT_TYPES).map(([value, label]) => (
+                <option value="">All Products</option>
+                {Object.entries(PRODUCT_SOURCE_FILTERS).map(([value, { label }]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
@@ -258,7 +258,7 @@ export default function Products() {
               <Button type="submit" className="shadow-[var(--shadow-elegant)]">
                 <Search className="mr-1.5 h-4 w-4" /> Search
               </Button>
-              {(search || typeFilter || categoryFilter) && (
+              {(search || sourceFilter || categoryFilter) && (
                 <Button type="button" variant="destructive" onClick={handleClearSearch}>
                   <X className="mr-1.5 h-4 w-4" /> Clear
                 </Button>
@@ -326,9 +326,7 @@ export default function Products() {
                         </div>
                       </td>
                       <td className="px-6 py-4 align-middle">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${PRODUCT_TYPE_STYLES[product.type] || ""}`}>
-                          {PRODUCT_TYPES[product.type] || "-"}
-                        </span>
+                        <ProductSourceBadges product={product} />
                       </td>
                       <td className="px-6 py-4 align-middle">{product.category?.name || "-"}</td>
                       <td className="px-6 py-4 align-middle whitespace-nowrap">

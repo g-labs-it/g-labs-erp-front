@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Layers, Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -258,21 +258,34 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, purchaseId, 
                     <tr key={item.id}>
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border ${
+                            item.raw_material_id ? "bg-amber-50 dark:bg-amber-900/20" : "bg-muted/40"
+                          }`}>
                             {item.product_variant?.image_url ? (
                               <img src={item.product_variant.image_url} alt="" className="h-full w-full object-cover" />
+                            ) : item.raw_material_id ? (
+                              <Layers className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                             ) : (
                               <Package className="h-4 w-4 text-muted-foreground" />
                             )}
                           </div>
                           <div>
-                            <div className="font-medium">{itemTitle(item)}</div>
+                            <div className="font-medium">
+                              {itemTitle(item)}
+                              {item.raw_material_id && (
+                                <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
+                                  Raw material
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-muted-foreground font-mono">{item.sku}</div>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-2 whitespace-nowrap">{formatMoney(item.unit_cost)}</td>
-                      <td className="px-4 py-2">{formatQty(item.quantity)}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {formatQty(item.quantity)}{item.raw_material?.unit ? ` ${item.raw_material.unit}` : ""}
+                      </td>
                       <td className="px-4 py-2 text-right whitespace-nowrap">{formatMoney(item.line_total)}</td>
                     </tr>
                   ))}

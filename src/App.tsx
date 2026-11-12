@@ -25,6 +25,7 @@ import QuotationForm from "./pages/quotations/QuotationForm.tsx";
 import Suppliers from "./pages/purchases/Suppliers.tsx";
 import Purchases from "./pages/purchases/Purchases.tsx";
 import PurchaseForm from "./pages/purchases/PurchaseForm.tsx";
+import RawMaterials from "./pages/raw-materials/RawMaterials.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -77,6 +78,9 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="edit quotation" />}>
                   <Route path="/quotations/:quotationId/edit" element={<QuotationForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view raw material" />}>
+                  <Route path="/raw-materials" element={<RawMaterials />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view supplier" />}>
                   <Route path="/suppliers" element={<Suppliers />} />

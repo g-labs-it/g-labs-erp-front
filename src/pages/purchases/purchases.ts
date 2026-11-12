@@ -3,6 +3,21 @@
 import type { OrderPayment } from "@/pages/orders/orders";
 
 // Numbered in the order a purchase moves through them
+// Raw material suppliers sell what purchases buy; manufacturing suppliers make products for you
+// (SupplierConstant on the backend)
+export const SUPPLIER_TYPE_RAW_MATERIAL = 1;
+export const SUPPLIER_TYPE_MANUFACTURING = 2;
+
+export const SUPPLIER_TYPES: Record<number, string> = {
+  [SUPPLIER_TYPE_RAW_MATERIAL]: "Raw Material Supplier",
+  [SUPPLIER_TYPE_MANUFACTURING]: "Manufacturing Supplier",
+};
+
+export const SUPPLIER_TYPE_STYLES: Record<number, string> = {
+  [SUPPLIER_TYPE_RAW_MATERIAL]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+  [SUPPLIER_TYPE_MANUFACTURING]: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
+};
+
 export const PURCHASE_STATUS_DRAFT = 1;
 export const PURCHASE_STATUS_ORDERED = 2;
 export const PURCHASE_STATUS_RECEIVED = 3;
@@ -45,6 +60,8 @@ export interface SupplierSummary {
   id: number;
   code: string;
   name: string;
+  type?: number;
+  type_label?: string;
   contact_person?: string | null;
   phone: string | null;
   phone_other?: string | null;
@@ -56,7 +73,9 @@ export interface SupplierSummary {
 
 export interface PurchaseItem {
   id: number;
-  product_variant_id: number;
+  // A line is a product variant or a raw material; the other ID is null
+  product_variant_id: number | null;
+  raw_material_id: number | null;
   product_name: string;
   variant_name: string | null;
   sku: string;
@@ -66,6 +85,15 @@ export interface PurchaseItem {
   product_variant?: {
     id: number;
     image_url: string | null;
+    stock_quantity: string;
+    is_active: number;
+    deleted_at: string | null;
+  } | null;
+  raw_material?: {
+    id: number;
+    code: string;
+    name: string;
+    unit: string;
     stock_quantity: string;
     is_active: number;
     deleted_at: string | null;

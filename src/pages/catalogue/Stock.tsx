@@ -21,14 +21,14 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import {
   MOVEMENT_ADJUSTMENT,
   MOVEMENT_STOCK_IN,
-  PRODUCT_TYPE_STYLES,
-  PRODUCT_TYPES,
+  PRODUCT_SOURCE_FILTERS,
   ProductVariant,
   StockMovement,
   formatQty,
   selectClass,
   variantTitle,
 } from "./catalogue";
+import ProductSourceBadges from "./ProductSourceBadges";
 
 interface AdjustForm {
   type: string;
@@ -53,7 +53,7 @@ export default function Stock() {
   const [submitLoading, setSubmitLoading] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -81,7 +81,7 @@ export default function Stock() {
     }
     fetchVariants({ page: currentPage, per_page: perPage });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, perPage, tenantId, typeFilter]);
+  }, [currentPage, perPage, tenantId, sourceFilter]);
 
   const fetchVariants = async (filters: { search?: string; page?: number; per_page?: number }) => {
     try {
@@ -89,7 +89,7 @@ export default function Stock() {
       const params: Record<string, string | number> = {};
       const term = filters.search ?? search;
       if (term) params.search = term;
-      if (typeFilter) params.type = typeFilter;
+      if (sourceFilter) params[PRODUCT_SOURCE_FILTERS[sourceFilter].param] = 1;
       if (filters.page) params.page = filters.page;
       if (filters.per_page) params.per_page = filters.per_page;
 
@@ -133,9 +133,9 @@ export default function Stock() {
 
   const handleClearSearch = () => {
     setSearch("");
-    setTypeFilter("");
+    setSourceFilter("");
     setCurrentPage(1);
-    if (!typeFilter) fetchVariants({ search: "", page: 1, per_page: perPage });
+    if (!sourceFilter) fetchVariants({ search: "", page: 1, per_page: perPage });
   };
 
   const refetch = () => fetchVariants({ page: currentPage, per_page: perPage });
@@ -248,17 +248,17 @@ export default function Stock() {
             </div>
 
             <div className="space-y-1.5 min-w-[180px]">
-              <Label htmlFor="filter-type" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Type
+              <Label htmlFor="filter-source" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Source
               </Label>
               <select
-                id="filter-type"
-                value={typeFilter}
-                onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+                id="filter-source"
+                value={sourceFilter}
+                onChange={(e) => { setSourceFilter(e.target.value); setCurrentPage(1); }}
                 className={`${selectClass} border-input`}
               >
-                <option value="">All Types</option>
-                {Object.entries(PRODUCT_TYPES).map(([value, label]) => (
+                <option value="">All Products</option>
+                {Object.entries(PRODUCT_SOURCE_FILTERS).map(([value, { label }]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
@@ -268,7 +268,7 @@ export default function Stock() {
               <Button type="submit" className="shadow-[var(--shadow-elegant)]">
                 <Search className="mr-1.5 h-4 w-4" /> Search
               </Button>
-              {(search || typeFilter) && (
+              {(search || sourceFilter) && (
                 <Button type="button" variant="destructive" onClick={handleClearSearch}>
                   <X className="mr-1.5 h-4 w-4" /> Clear
                 </Button>
@@ -327,11 +327,7 @@ export default function Stock() {
                         </div>
                       </td>
                       <td className="px-6 py-4 align-middle">
-                        {variant.product && (
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${PRODUCT_TYPE_STYLES[variant.product.type] || ""}`}>
-                            {PRODUCT_TYPES[variant.product.type]}
-                          </span>
-                        )}
+                        {variant.product && <ProductSourceBadges product={variant.product} />}
                       </td>
                       <td className={`px-6 py-4 align-middle text-right whitespace-nowrap font-medium ${stock <= 0 ? "text-red-600 dark:text-red-400" : ""}`}>
                         {formatQty(stock)} {variant.product?.unit}

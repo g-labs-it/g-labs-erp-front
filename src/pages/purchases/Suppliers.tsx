@@ -31,6 +31,7 @@ import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { normalizePhone } from "@/lib/phone";
 import { formatMoney } from "@/pages/catalogue/catalogue";
+import { SUPPLIER_TYPES, SUPPLIER_TYPE_MANUFACTURING, SUPPLIER_TYPE_RAW_MATERIAL, SUPPLIER_TYPE_STYLES } from "./purchases";
 
 interface Supplier {
   id: number;
@@ -44,6 +45,8 @@ interface Supplier {
   city: string | null;
   remarks: string | null;
   is_active: number;
+  type: number;
+  type_label: string;
   created_at: string;
   // What is still owed on its received purchases
   balance_due: string | null;
@@ -52,6 +55,7 @@ interface Supplier {
 interface SupplierForm {
   id: number | null;
   name: string;
+  type: string;
   contact_person: string;
   phone: string;
   phone_other: string;
@@ -65,6 +69,7 @@ interface SupplierForm {
 const emptyForm: SupplierForm = {
   id: null,
   name: "",
+  type: String(SUPPLIER_TYPE_RAW_MATERIAL),
   contact_person: "",
   phone: "",
   phone_other: "",
@@ -87,6 +92,7 @@ export default function Suppliers() {
   const [submitLoading, setSubmitLoading] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -114,13 +120,14 @@ export default function Suppliers() {
     }
     fetchSuppliers({ search, page: currentPage, per_page: perPage });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, perPage, tenantId]);
+  }, [currentPage, perPage, tenantId, typeFilter]);
 
   const fetchSuppliers = async (filters?: { search?: string; page?: number; per_page?: number }) => {
     try {
       setLoading(true);
       const params: Record<string, string | number> = {};
       if (filters?.search) params.search = filters.search;
+      if (typeFilter) params.type = typeFilter;
       if (filters?.page) params.page = filters.page;
       if (filters?.per_page) params.per_page = filters.per_page;
 
@@ -164,8 +171,9 @@ export default function Suppliers() {
 
   const handleClearSearch = () => {
     setSearch("");
+    setTypeFilter("");
     setCurrentPage(1);
-    fetchSuppliers({ search: "", page: 1, per_page: perPage });
+    if (!typeFilter) fetchSuppliers({ search: "", page: 1, per_page: perPage });
   };
 
   const refetch = () => fetchSuppliers({ search, page: currentPage, per_page: perPage });
@@ -189,6 +197,7 @@ export default function Suppliers() {
 
   const toPayload = (form: SupplierForm) => ({
     name: form.name.trim(),
+    type: Number(form.type),
     contact_person: form.contact_person.trim() || null,
     phone: normalizePhone(form.phone) || null,
     phone_other: normalizePhone(form.phone_other) || null,
@@ -278,6 +287,25 @@ export default function Suppliers() {
           className={errors.name ? "border-red-500 focus-visible:ring-red-500" : ""}
         />
         {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={`${prefix}-type`}>Supplier Type <span className="text-red-500">*</span></Label>
+        <select
+          id={`${prefix}-type`}
+          value={form.type}
+          onChange={(e) => setForm({ ...form, type: e.target.value })}
+          className={`${selectClass} ${errors.type ? "border-red-500 focus:ring-red-500" : "border-input"}`}
+        >
+          {Object.entries(SUPPLIER_TYPES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        {errors.type ? (
+          <p className="text-xs text-destructive">{errors.type}</p>
+        ) : Number(form.type) === SUPPLIER_TYPE_MANUFACTURING && (
+          <p className="text-xs text-muted-foreground">Makes products for you (outsourced manufacturing).</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -426,11 +454,23 @@ export default function Suppliers() {
             />
           </div>
 
+          <select
+            aria-label="Supplier type"
+            value={typeFilter}
+            onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+            className={`${selectClass} border-input w-auto min-w-[200px]`}
+          >
+            <option value="">All Supplier Types</option>
+            {Object.entries(SUPPLIER_TYPES).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+
           <div className="flex items-center gap-2">
             <Button type="submit" className="shadow-[var(--shadow-elegant)]">
               <Search className="mr-1.5 h-4 w-4" /> Search
             </Button>
-            {search && (
+            {(search || typeFilter) && (
               <Button type="button" variant="destructive" onClick={handleClearSearch}>
                 <X className="mr-1.5 h-4 w-4" /> Clear
               </Button>
@@ -477,6 +517,9 @@ export default function Suppliers() {
                     </td>
                     <td className="px-6 py-4 font-medium align-middle">
                       <div>{supplier.name}</div>
+                      <span className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${SUPPLIER_TYPE_STYLES[supplier.type] || ""}`}>
+                        {supplier.type_label}
+                      </span>
                       {supplier.contact_person && (
                         <div className="text-xs font-normal text-muted-foreground">{supplier.contact_person}</div>
                       )}
@@ -514,6 +557,7 @@ export default function Suppliers() {
                               setEditForm({
                                 id: supplier.id,
                                 name: supplier.name || "",
+                                type: String(supplier.type ?? SUPPLIER_TYPE_RAW_MATERIAL),
                                 contact_person: supplier.contact_person || "",
                                 phone: supplier.phone || "",
                                 phone_other: supplier.phone_other || "",
