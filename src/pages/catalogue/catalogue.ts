@@ -13,7 +13,7 @@ export const PRODUCT_SOURCE_FILTERS: Record<string, { label: string; param: stri
   manufacturable: { label: "Manufacturable", param: "is_manufacturable" },
 };
 
-export const UNITS = ["pcs", "set", "pair", "box", "roll", "m", "cm", "kg", "g", "l", "ml"];
+export const UNITS = ["pcs", "set", "pair", "box", "roll", "m", "cm", "yd", "kg", "g", "l", "ml"];
 
 export const MAX_OPTIONS = 3;
 

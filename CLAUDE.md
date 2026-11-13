@@ -131,6 +131,10 @@ Sidebar group **Purchasing**. `Suppliers.tsx` (`/suppliers`, `view supplier`) is
 
 A separate module from products. `RawMaterials.tsx` (`/raw-materials`, `view raw material`, its own sidebar entry) lists them with search and a low-stock filter (`is_low_stock` rows are red with a warning icon), adds and edits them in a dialog (opening stock only when adding), updates stock (Stock In or Adjustment, `create raw material movement`) and shows the stock history, like the Stock page does for variants. Types and movement constants are in `rawMaterials.ts` and must match `RawMaterialMovementConstant` on the backend.
 
+### Recipes
+
+`src/pages/recipes/`: `Recipes.tsx` (`/recipes`, `view recipe`, its own sidebar entry under Raw Materials) lists one recipe per manufactured variant with its raw materials and, for `view purchase` users, the estimated unit cost (`unit_cost` from the API), labour and margin against the selling price. `RecipeFormDialog` adds, edits or, without `edit recipe`, shows a recipe read-only: a manufactured-variant picker (`/product-variants?is_manufacturable=1`), raw material lines with a quantity per unit, labour cost per unit, status and remarks, a live cost and margin summary worked out from the raw materials' `average_cost`, and "Copy from another recipe", which copies the lines and labour. Types and `RECIPE_MAX_ITEMS` are in `recipes.ts` and must match `RecipeConstant`.
+
 ## Adding a new CRUD page
 
 There's no scaffolding command on the frontend (unlike the backend's `make:crud`) — follow the shape of an existing page (e.g. `src/pages/Roles.tsx`) when adding a new one:
