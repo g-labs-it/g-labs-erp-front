@@ -102,6 +102,7 @@ Pages call `api` directly with local `useState`/`useEffect` state; a `QueryClien
 - `ProductFormDialog` edits a product, its options and its variants in one form. The variant table is derived from the options (every combination) minus the combinations removed by hand. Rows are keyed by the lower-cased values, so typed prices survive option edits. It saves in one multipart request; an edit is sent as `POST` with `_method=PUT`.
 - Backend field errors for rows come back as `product_variants.<i>.<field>`, where `<i>` is the row's position in the submitted list (the visible rows), and are shown under that cell.
 - Stock only changes through the Stock page (stock in, adjustment); quantities can be fractional (units like m or kg), so format them with `formatQty()`.
+- **Average cost** (`average_cost` on variants and raw materials, `unit_cost` on movements, `landed_cost` on purchase items) is shown only to users with `view purchase` (`canViewCost`), the same people who see purchase costs: an Avg Cost column on the Stock and Raw Materials lists, a Unit Cost column in the stock history, an optional Unit Cost on Stock In, an opening unit cost when adding a variant or raw material, and the landed cost under a purchase line's unit cost when it differs. Others never send a cost, so their stock-ins leave the average as it is. The API still returns these fields to everyone.
 
 ### Orders (`src/pages/orders/`)
 
@@ -129,6 +130,10 @@ Sidebar group **Purchasing**. `Suppliers.tsx` (`/suppliers`, `view supplier`) is
 ### Raw materials (`src/pages/raw-materials/`)
 
 A separate module from products. `RawMaterials.tsx` (`/raw-materials`, `view raw material`, its own sidebar entry) lists them with search and a low-stock filter (`is_low_stock` rows are red with a warning icon), adds and edits them in a dialog (opening stock only when adding), updates stock (Stock In or Adjustment, `create raw material movement`) and shows the stock history, like the Stock page does for variants. Types and movement constants are in `rawMaterials.ts` and must match `RawMaterialMovementConstant` on the backend.
+
+### Recipes
+
+`src/pages/recipes/`: `Recipes.tsx` (`/recipes`, `view recipe`, its own sidebar entry under Raw Materials) lists one recipe per manufactured variant with its raw materials and, for `view purchase` users, the estimated unit cost (`unit_cost` from the API), labour and margin against the selling price. `RecipeFormDialog` adds, edits or, without `edit recipe`, shows a recipe read-only: a manufactured-variant picker (`/product-variants?is_manufacturable=1`), raw material lines with a quantity per unit, labour cost per unit, status and remarks, a live cost and margin summary worked out from the raw materials' `average_cost`, and "Copy from another recipe", which copies the lines and labour. Types and `RECIPE_MAX_ITEMS` are in `recipes.ts` and must match `RecipeConstant`.
 
 ## Adding a new CRUD page
 

@@ -13,7 +13,7 @@ export const PRODUCT_SOURCE_FILTERS: Record<string, { label: string; param: stri
   manufacturable: { label: "Manufacturable", param: "is_manufacturable" },
 };
 
-export const UNITS = ["pcs", "set", "pair", "box", "roll", "m", "cm", "kg", "g", "l", "ml"];
+export const UNITS = ["pcs", "set", "pair", "box", "roll", "m", "cm", "yd", "kg", "g", "l", "ml"];
 
 export const MAX_OPTIONS = 3;
 
@@ -54,6 +54,8 @@ export interface ProductVariant {
   selling_price: string | null;
   wholesale_price: string | null;
   compare_at_price: string | null;
+  // Weighted average unit cost of the stock on hand
+  average_cost: string;
   stock_quantity: string;
   is_active: number;
   option_values?: OptionValue[];
@@ -83,6 +85,8 @@ export interface StockMovement {
   type_label: string;
   quantity: string;
   balance_after: string;
+  // What one unit moved at: its cost for stock coming in, the average for the rest
+  unit_cost: string | null;
   remarks: string | null;
   created_at: string;
   created_by?: { id: number; name: string } | null;

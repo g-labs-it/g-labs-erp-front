@@ -83,6 +83,8 @@ export interface PurchaseItem {
   unit_cost: string;
   quantity: string;
   line_total: string;
+  // unit_cost after the purchase discount and delivery fee are shared out; set when received
+  landed_cost: string | null;
   product_variant?: {
     id: number;
     image_url: string | null;
