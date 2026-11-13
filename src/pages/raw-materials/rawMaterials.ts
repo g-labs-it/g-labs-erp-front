@@ -11,6 +11,8 @@ export interface RawMaterial {
   category: string | null;
   unit: string;
   stock_quantity: string;
+  // Weighted average unit cost of the stock on hand
+  average_cost: string;
   reorder_level: string | null;
   // Stock at or below the reorder level
   is_low_stock: boolean;
@@ -26,6 +28,8 @@ export interface RawMaterialMovement {
   type_label: string;
   quantity: string;
   balance_after: string;
+  // What one unit moved at: its cost for stock coming in, the average for the rest
+  unit_cost: string | null;
   remarks: string | null;
   created_at: string;
   created_by?: { id: number; name: string } | null;

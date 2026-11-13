@@ -14,12 +14,14 @@ import {
 import { ImagePlus, Loader2, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { usePermission } from "@/hooks/usePermission";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import {
   MAX_OPTIONS,
   Product,
   ProductCategory,
   UNITS,
+  formatMoney,
   formatQty,
   selectClass,
 } from "./catalogue";
@@ -39,7 +41,9 @@ interface VariantRow {
   wholesale_price: string;
   compare_at_price: string;
   opening_stock: string;
+  opening_cost: string;
   stock_quantity: number;
+  average_cost: number;
   is_active: boolean;
   image_url: string | null;
   imageFile: File | null;
@@ -80,7 +84,9 @@ const newRow = (values: string[]): VariantRow => ({
   wholesale_price: "",
   compare_at_price: "",
   opening_stock: "",
+  opening_cost: "",
   stock_quantity: 0,
+  average_cost: 0,
   is_active: true,
   image_url: null,
   imageFile: null,
@@ -109,6 +115,8 @@ interface Props {
 }
 
 export default function ProductFormDialog({ open, onOpenChange, productId, categories, onSaved }: Props) {
+  // Costs are purchase information, so only those who can see purchases see them
+  const canViewCost = usePermission("view purchase");
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [options, setOptions] = useState<OptionForm[]>([]);
   // Rows keyed by option combination, so typed prices survive adding/removing option values
@@ -166,7 +174,9 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
             wholesale_price: variant.wholesale_price ?? "",
             compare_at_price: variant.compare_at_price ?? "",
             opening_stock: "",
+            opening_cost: "",
             stock_quantity: Number(variant.stock_quantity),
+            average_cost: Number(variant.average_cost),
             is_active: Boolean(variant.is_active),
             image_url: variant.image_url,
             imageFile: null,
@@ -314,6 +324,7 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
       data.append(`product_variants[${i}][wholesale_price]`, row.wholesale_price);
       data.append(`product_variants[${i}][compare_at_price]`, row.compare_at_price);
       if (!row.id) data.append(`product_variants[${i}][opening_stock]`, row.opening_stock);
+      if (!row.id) data.append(`product_variants[${i}][opening_cost]`, row.opening_cost);
       data.append(`product_variants[${i}][is_active]`, row.is_active ? "1" : "0");
       if (row.imageFile) data.append(`product_variants[${i}][image]`, row.imageFile);
       else if (row.removeImage) data.append(`product_variants[${i}][remove_image]`, "1");
@@ -711,6 +722,9 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
                             {row.id ? (
                               <div className="pt-1.5 text-xs text-muted-foreground whitespace-nowrap">
                                 {formatQty(row.stock_quantity)} {form.unit}
+                                {canViewCost && row.average_cost > 0 && (
+                                  <div title="Average cost">@ {formatMoney(row.average_cost)}</div>
+                                )}
                               </div>
                             ) : (
                               <>
@@ -725,6 +739,23 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
                                 />
                                 {errors[`product_variants.${index}.opening_stock`] && (
                                   <p className="text-[10px] text-destructive mt-1">{errors[`product_variants.${index}.opening_stock`]}</p>
+                                )}
+                                {canViewCost && (
+                                  <>
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      className={`${cellInput} mt-1 ${errorClass(`product_variants.${index}.opening_cost`)}`}
+                                      placeholder="Unit cost"
+                                      title="Unit cost of the opening stock"
+                                      value={row.opening_cost}
+                                      onChange={(e) => updateRow(row, { opening_cost: e.target.value })}
+                                    />
+                                    {errors[`product_variants.${index}.opening_cost`] && (
+                                      <p className="text-[10px] text-destructive mt-1">{errors[`product_variants.${index}.opening_cost`]}</p>
+                                    )}
+                                  </>
                                 )}
                               </>
                             )}
