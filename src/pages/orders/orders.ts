@@ -218,6 +218,7 @@ export interface OrderItem {
     stock_quantity: string;
     is_active: number;
     deleted_at: string | null;
+    product?: { id: number; unit: string; is_manufacturable: number } | null;
   } | null;
 }
 
@@ -283,6 +284,17 @@ export interface Order {
   invoice?: OrderInvoice | null;
   // The quotation this order was made from
   quotation?: { id: number; order_id: number; code: string } | null;
+  // Production orders making products for this order (made-to-order)
+  production_orders?: {
+    id: number;
+    order_id: number;
+    code: string;
+    product_variant_id: number;
+    status: number;
+    status_label: string;
+    quantity: string;
+    completed_at: string | null;
+  }[];
   created_by?: { id: number; name: string } | null;
   updated_by?: { id: number; name: string } | null;
 }

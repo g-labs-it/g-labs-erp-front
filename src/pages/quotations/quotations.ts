@@ -65,6 +65,7 @@ export interface QuotationItem {
     stock_quantity: string;
     is_active: boolean | number;
     deleted_at: string | null;
+    product?: { id: number; unit: string; is_manufacturable: number } | null;
   } | null;
 }
 

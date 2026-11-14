@@ -3,6 +3,7 @@
 
 import { ProductVariant } from "@/pages/catalogue/catalogue";
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
+import { CostType } from "@/pages/cost-types/costTypes";
 
 export const RECIPE_MAX_ITEMS = 50;
 
@@ -19,18 +20,27 @@ export interface RecipeItem {
   };
 }
 
+// What one unit costs besides raw materials (labour, cutting...)
+export interface RecipeCost {
+  id: number;
+  cost_type_id: number;
+  amount: string;
+  position: number;
+  cost_type?: CostType;
+}
+
 export interface Recipe {
   id: number;
   product_variant_id: number;
-  // Labour cost to make one unit
-  labour_cost: string;
   remarks: string | null;
   is_active: number;
-  // Raw materials for one unit at their average costs, and that plus labour
+  // Raw materials for one unit at their average costs, the cost lines, and both together
   material_cost: number | null;
+  other_cost: number | null;
   unit_cost: number | null;
   items_count?: number;
   items?: RecipeItem[];
+  costs?: RecipeCost[];
   product_variant?: ProductVariant & { deleted_at?: string | null };
   created_at: string;
   created_by?: { id: number; name: string } | null;

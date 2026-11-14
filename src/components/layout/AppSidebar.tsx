@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, Settings, Gift, LogOut, ChevronRight,
-  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText,
+  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText, Factory,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -40,6 +40,7 @@ const items: NavItem[] = [
   },
   { title: "Raw Materials", url: "/raw-materials", icon: Layers, permission: "view raw material" },
   { title: "Recipes", url: "/recipes", icon: ScrollText, permission: "view recipe" },
+  { title: "Production", url: "/production", icon: Factory, permission: "view production order" },
   {
     title: "Purchasing",
     icon: Truck,

@@ -18,6 +18,7 @@ import AddPaymentDialog from "./AddPaymentDialog";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
 import WhatsAppLink from "@/components/WhatsAppLink";
 import QuotationLink from "@/pages/quotations/QuotationLink";
+import OrderProductionSection from "@/pages/production/OrderProductionSection";
 import {
   canEditOrder,
   PAYMENT_CLOSED_STATUSES,
@@ -423,6 +424,9 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                 )}
               </div>
             </div>
+
+            {/* Production (made to order) */}
+            <OrderProductionSection order={order} onChanged={paymentSaved} />
 
             {/* Payments */}
             <div className="space-y-2">
