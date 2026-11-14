@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Copy, Layers, Loader2, Package, Trash2, X } from "lucide-react";
+import { Copy, Layers, Loader2, Package, Settings2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -19,6 +19,9 @@ import SearchPicker from "@/pages/orders/SearchPicker";
 import { ProductVariant, formatMoney, formatQty, selectClass, variantTitle } from "@/pages/catalogue/catalogue";
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import { RECIPE_MAX_ITEMS, Recipe } from "./recipes";
+import CostLinesEditor from "@/pages/cost-types/CostLinesEditor";
+import CostTypesDialog from "@/pages/cost-types/CostTypesDialog";
+import { CostLineRow, MAX_RECIPE_COSTS, newCostLineKey, useCostTypes } from "@/pages/cost-types/costTypes";
 
 interface ItemRow {
   raw_material_id: number;
@@ -49,18 +52,28 @@ const rowsFromRecipe = (recipe: Recipe): ItemRow[] =>
     quantity: String(Number(item.quantity)),
   }));
 
+const costRowsFromRecipe = (recipe: Recipe): CostLineRow[] =>
+  (recipe.costs || []).map((cost) => ({
+    key: newCostLineKey(),
+    cost_type_id: cost.cost_type_id,
+    description: "",
+    amount: String(Number(cost.amount)),
+  }));
+
 // Add, edit or (without edit permission) view the recipe of one manufactured product variant
 export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved }: Props) {
   const canSave = usePermission(recipeId ? "edit recipe" : "create recipe");
   // Costs are purchase information, so only those who can see purchases see them
   const canViewCost = usePermission("view purchase");
   const readOnly = !canSave;
+  const { costTypes, reload: reloadCostTypes } = useCostTypes(open && canViewCost);
+  const [costTypesOpen, setCostTypesOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [variant, setVariant] = useState<ProductVariant | null>(null);
   const [rows, setRows] = useState<ItemRow[]>([]);
-  const [labourCost, setLabourCost] = useState("");
+  const [costRows, setCostRows] = useState<CostLineRow[]>([]);
   const [remarks, setRemarks] = useState("");
   const [status, setStatus] = useState("1");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -71,7 +84,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     if (!recipeId) {
       setVariant(null);
       setRows([]);
-      setLabourCost("");
+      setCostRows([]);
       setRemarks("");
       setStatus("1");
       return;
@@ -85,7 +98,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
         const recipe: Recipe = res.data?.data;
         setVariant(recipe.product_variant ?? null);
         setRows(rowsFromRecipe(recipe));
-        setLabourCost(Number(recipe.labour_cost) > 0 ? String(Number(recipe.labour_cost)) : "");
+        setCostRows(costRowsFromRecipe(recipe));
         setRemarks(recipe.remarks || "");
         setStatus(String(recipe.is_active ?? 1));
       })
@@ -105,7 +118,8 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     () => rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * row.average_cost, 0),
     [rows]
   );
-  const unitCost = materialCost + (Number(labourCost) || 0);
+  const otherCost = costRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const unitCost = materialCost + otherCost;
   const sellingPrice = variant?.selling_price !== null && variant?.selling_price !== undefined
     ? Number(variant.selling_price)
     : null;
@@ -160,10 +174,10 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     clearError("recipe_items");
   };
 
-  // Copies the raw materials and labour of another recipe, e.g. from the Red variant to the Blue one
+  // Copies the raw materials and cost lines of another recipe, e.g. from the Red variant to the Blue one
   const copyFrom = (recipe: Recipe) => {
     setRows(rowsFromRecipe(recipe));
-    setLabourCost(Number(recipe.labour_cost) > 0 ? String(Number(recipe.labour_cost)) : "");
+    setCostRows(costRowsFromRecipe(recipe));
     setErrors({});
     toast.success(`Copied from ${recipe.product_variant ? variantTitle(recipe.product_variant) : "the recipe"}. Change what differs.`);
   };
@@ -189,16 +203,19 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     rows.forEach((row, index) => {
       if (!row.quantity || Number(row.quantity) <= 0) nextErrors[`recipe_items.${index}.quantity`] = "Enter a quantity above zero";
     });
-    if (labourCost !== "" && Number(labourCost) < 0) nextErrors.labour_cost = "Can't be negative";
+    costRows.forEach((row, index) => {
+      if (!row.cost_type_id) nextErrors[`recipe_costs.${index}.cost_type_id`] = "Select a cost";
+      if (row.amount === "" || Number(row.amount) < 0) nextErrors[`recipe_costs.${index}.amount`] = "Enter an amount";
+    });
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     const payload = {
       product_variant_id: variant!.id,
-      labour_cost: labourCost === "" ? 0 : Number(labourCost),
       remarks: remarks.trim() || null,
       is_active: Number(status),
       recipe_items: rows.map((row) => ({ raw_material_id: row.raw_material_id, quantity: Number(row.quantity) })),
+      recipe_costs: costRows.map((row) => ({ cost_type_id: row.cost_type_id, amount: Number(row.amount) })),
     };
 
     try {
@@ -449,33 +466,42 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {canViewCost && (
-                <div className="space-y-2">
-                  <Label htmlFor="recipe-labour">Labour Cost per Unit</Label>
-                  {readOnly ? (
-                    <div className="text-sm">{formatMoney(labourCost || 0)}</div>
-                  ) : (
-                    <>
-                      <Input
-                        id="recipe-labour"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="0.00"
-                        value={labourCost}
-                        onChange={(e) => {
-                          setLabourCost(e.target.value);
-                          clearError("labour_cost");
-                        }}
-                        className={errorClass("labour_cost")}
-                      />
-                      {errors.labour_cost && <p className="text-xs text-destructive">{errors.labour_cost}</p>}
-                    </>
-                  )}
+            {/* Cost lines (labour, cutting...) */}
+            {canViewCost && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <Label>Other costs for one unit</Label>
+                    {!readOnly && (
+                      <p className="text-xs text-muted-foreground">
+                        Labour, cutting, printing, packing and the like. Electricity and rent are business expenses, not product costs.
+                      </p>
+                    )}
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setCostTypesOpen(true)}>
+                    <Settings2 className="mr-1 h-3.5 w-3.5" /> Cost Types
+                  </Button>
                 </div>
-              )}
+                <CostLinesEditor
+                  rows={costRows}
+                  onChange={(next) => {
+                    setCostRows(next);
+                    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !key.startsWith("recipe_costs."))));
+                  }}
+                  costTypes={costTypes}
+                  errors={errors}
+                  errorPrefix="recipe_costs"
+                  amountLabel="PER UNIT"
+                  uniqueTypes
+                  maxRows={MAX_RECIPE_COSTS}
+                  addLabel="Add Cost"
+                  emptyText={costTypes.length === 0 ? "No cost types yet. Add them with Cost Types." : "No other costs."}
+                  readOnly={readOnly}
+                />
+              </div>
+            )}
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="recipe-status">Status</Label>
                 {readOnly ? (
@@ -517,8 +543,8 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                   <span>{formatMoney(materialCost)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Labour</span>
-                  <span>{formatMoney(Number(labourCost) || 0)}</span>
+                  <span className="text-muted-foreground">Other costs</span>
+                  <span>{formatMoney(otherCost)}</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 font-semibold">
                   <span>Estimated cost per unit</span>
@@ -555,6 +581,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
           </form>
         )}
       </DialogContent>
+      <CostTypesDialog open={costTypesOpen} onOpenChange={setCostTypesOpen} onChanged={reloadCostTypes} />
     </Dialog>
   );
 }

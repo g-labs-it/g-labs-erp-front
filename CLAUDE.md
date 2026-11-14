@@ -133,7 +133,28 @@ A separate module from products. `RawMaterials.tsx` (`/raw-materials`, `view raw
 
 ### Recipes
 
-`src/pages/recipes/`: `Recipes.tsx` (`/recipes`, `view recipe`, its own sidebar entry under Raw Materials) lists one recipe per manufactured variant with its raw materials and, for `view purchase` users, the estimated unit cost (`unit_cost` from the API), labour and margin against the selling price. `RecipeFormDialog` adds, edits or, without `edit recipe`, shows a recipe read-only: a manufactured-variant picker (`/product-variants?is_manufacturable=1`), raw material lines with a quantity per unit, labour cost per unit, status and remarks, a live cost and margin summary worked out from the raw materials' `average_cost`, and "Copy from another recipe", which copies the lines and labour. Types and `RECIPE_MAX_ITEMS` are in `recipes.ts` and must match `RecipeConstant`.
+`src/pages/recipes/`: `Recipes.tsx` (`/recipes`, `view recipe`, its own sidebar entry under Raw Materials) lists one recipe per manufactured variant with its raw materials and, for `view purchase` users, the estimated unit cost (`unit_cost` from the API), other costs and margin against the selling price. `RecipeFormDialog` adds, edits or, without `edit recipe`, shows a recipe read-only: a manufactured-variant picker (`/product-variants?is_manufacturable=1`), raw material lines with a quantity per unit, cost lines per unit (`CostLinesEditor`), status and remarks, a live cost and margin summary worked out from the raw materials' `average_cost`, and "Copy from another recipe", which copies the lines and cost lines. Types and `RECIPE_MAX_ITEMS` are in `recipes.ts` and must match `RecipeConstant`.
+
+### Cost types (`src/pages/cost-types/`)
+
+`costTypes.ts` has the types, `useCostTypes(enabled)` (loads `GET /cost-types`) and the max line counts (match `CostTypeConstant`). `CostTypesDialog` adds, renames, (de)activates and deletes cost types; it opens from a "Cost Types" button on the Recipes page header and beside the cost tables in the recipe and production forms. `CostLinesEditor` is the shared table of cost type + amount (+ note) rows used by both forms. Costs are only shown to `view purchase` users; others keep and resend what was loaded.
+
+### Production (`src/pages/production/`)
+
+`ProductionOrders.tsx` (`/production`, `view production order`, sidebar entry under Recipes) lists production orders (`MFG-xxxxx`) with search, status and planned-date filters. For `view purchase` users it also shows the unit cost once an order is completed. `ProductionFormDialog` adds or edits a **draft**:
+- Picking a manufactured variant fills the raw materials and cost lines from its recipe (`/recipes?product_variant_id=`).
+- Costs come in two tables (cost users only): cost lines per unit (× quantity) and extra costs for the batch with a note. Both are sent as `production_costs` (`type` 1 per unit, 2 extra), cost lines first, so a 422 on `production_costs.<i>` maps to the second table with `errorOffset`.
+- Lines hold the total for the batch and follow the quantity until one is typed over (`per_unit` / `touched`).
+- Each line shows the stock on hand and flags a shortage.
+- There's an optional link to a pending, confirmed or in-production customer order, and an estimated cost (cost users only).
+- A new order can be saved as a draft, or with `update production order status` also as "Save & Start" or "Save & Complete".
+
+Made to order:
+- **Order form:** out-of-stock **manufactured** variants can be added to an order (labelled "Made to order"; `unavailableReason` in `OrderForm`). When a new Confirmed order is short of them, a banner suggests "Save as Pending".
+- **Order details:** `OrderProductionSection` lists the order's production orders. It has a "Make N" button per manufactured item not yet fully planned, which opens `ProductionFormDialog` with `initial` (the order, variant and quantity; the recipe is filled in).
+- Both production dialogs toast the API's `order_note`, e.g. "Order ORD-00012 is ready to dispatch."
+
+`ProductionDetailsDialog` shows the batch, the linked order, the raw materials (at their cost when production started) and the cost summary. It also has the status buttons from `PRODUCTION_TRANSITIONS` (Start Production, Complete / Start & Complete, Cancel Production), each with a note on what happens to stock (`productionStockNote()`). Types and constants are in `production.ts` and must match `ProductionOrderConstant`.
 
 ## Adding a new CRUD page
 

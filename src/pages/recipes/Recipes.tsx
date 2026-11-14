@@ -13,7 +13,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, Eye, Package } from "lucide-react";
+import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, Eye, Package, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -23,6 +23,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { formatMoney, formatQty, selectClass, variantTitle } from "@/pages/catalogue/catalogue";
 import { Recipe } from "./recipes";
 import RecipeFormDialog from "./RecipeFormDialog";
+import CostTypesDialog from "@/pages/cost-types/CostTypesDialog";
 
 export default function Recipes() {
   const { user: authUser } = useAuth();
@@ -47,6 +48,8 @@ export default function Recipes() {
   // Add / edit / view
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [openRecipeId, setOpenRecipeId] = useState<number | null>(null);
+
+  const [isCostTypesOpen, setIsCostTypesOpen] = useState(false);
 
   // Delete
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
@@ -146,14 +149,21 @@ export default function Recipes() {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Recipes</h1>
-        <p className="text-sm text-muted-foreground">The raw materials and labour that go into one unit of each product you make.</p>
+        <p className="text-sm text-muted-foreground">The raw materials and other costs (labour, cutting, packing...) that go into one unit of each product you make.</p>
       </div>
       {tenantId && (
-        <PermissionGuard requires="create recipe">
-          <Button onClick={() => openForm(null)} className="shadow-[var(--shadow-elegant)]">
-            <Plus className="mr-1.5 h-4 w-4" /> Add Recipe
-          </Button>
-        </PermissionGuard>
+        <div className="flex flex-wrap items-center gap-2">
+          <PermissionGuard requires="view cost type">
+            <Button variant="outline" onClick={() => setIsCostTypesOpen(true)}>
+              <Settings2 className="mr-1.5 h-4 w-4" /> Cost Types
+            </Button>
+          </PermissionGuard>
+          <PermissionGuard requires="create recipe">
+            <Button onClick={() => openForm(null)} className="shadow-[var(--shadow-elegant)]">
+              <Plus className="mr-1.5 h-4 w-4" /> Add Recipe
+            </Button>
+          </PermissionGuard>
+        </div>
       )}
     </div>
   );
@@ -286,7 +296,7 @@ export default function Recipes() {
                         <td className="px-6 py-4 align-middle text-right whitespace-nowrap font-medium">
                           {formatMoney(recipe.unit_cost)}
                           <div className="text-xs font-normal text-muted-foreground">
-                            Labour {formatMoney(recipe.labour_cost)}
+                            Other costs {formatMoney(recipe.other_cost)}
                           </div>
                         </td>
                       )}
@@ -409,6 +419,8 @@ export default function Recipes() {
         recipeId={openRecipeId}
         onSaved={refetch}
       />
+
+      <CostTypesDialog open={isCostTypesOpen} onOpenChange={setIsCostTypesOpen} onChanged={refetch} />
 
       {/* Delete Confirmation */}
       <AlertDialog open={recipeToDelete !== null} onOpenChange={(open) => !open && setRecipeToDelete(null)}>
