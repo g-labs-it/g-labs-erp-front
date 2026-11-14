@@ -64,6 +64,8 @@ interface ItemRow {
   unit: string;
   // Stock the row can draw on: current stock, plus what this order already holds
   available: number;
+  // Made in-house, so it can be ordered before it's in stock (made to order)
+  manufactured: boolean;
   selling_price: string | null;
   wholesale_price: string | null;
   price_type: number;
@@ -230,6 +232,7 @@ export default function OrderForm() {
           image_url: item.product_variant?.image_url ?? null,
           unit: "",
           available: Number(item.product_variant?.stock_quantity ?? 0) + (holdsStock ? Number(item.quantity) : 0),
+          manufactured: Boolean(item.product_variant?.product?.is_manufacturable),
           selling_price: item.product_variant?.selling_price ?? null,
           wholesale_price: item.product_variant?.wholesale_price ?? null,
           price_type: item.price_type,
@@ -284,6 +287,7 @@ export default function OrderForm() {
           image_url: item.product_variant?.image_url ?? null,
           unit: "",
           available: Number(item.product_variant?.stock_quantity ?? 0),
+          manufactured: Boolean(item.product_variant?.product?.is_manufacturable),
           selling_price: item.product_variant?.selling_price ?? null,
           wholesale_price: item.product_variant?.wholesale_price ?? null,
           price_type: item.price_type,
@@ -361,6 +365,7 @@ export default function OrderForm() {
         image_url: variant.image_url,
         unit: variant.product?.unit || "",
         available: Number(variant.stock_quantity),
+        manufactured: Boolean(variant.product?.is_manufacturable),
         selling_price: variant.selling_price,
         wholesale_price: variant.wholesale_price,
         price_type: PRICE_TYPE_RETAIL,
@@ -396,10 +401,11 @@ export default function OrderForm() {
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("order_items."))));
   };
 
-  // Out-of-stock variants can't be added; nor can one already on the order
+  // Out-of-stock variants can't be added, unless they're made in-house (made to order); nor can
+  // one already on the order
   const unavailableReason = (variant: ProductVariant) => {
     if (rows.some((row) => row.product_variant_id === variant.id)) return "Already added";
-    if (Number(variant.stock_quantity) <= 0) return "Out of stock";
+    if (Number(variant.stock_quantity) <= 0 && !variant.product?.is_manufacturable) return "Out of stock";
     return null;
   };
 
@@ -455,6 +461,11 @@ export default function OrderForm() {
   const deductsStock = orderId
     ? orderStatus !== null && STOCK_HOLDING_STATUSES.includes(orderStatus)
     : Number(form.status) === STATUS_CONFIRMED;
+
+  // Confirming takes the items out of stock, so a made-to-order item short of stock means the
+  // order has to wait as Pending until its production is completed
+  const shortRows = deductsStock ? rows.filter((row) => toNumber(row.quantity) > row.available) : [];
+  const shortManufactured = shortRows.filter((row) => row.manufactured);
 
   const validate = () => {
     const next: Record<string, string> = {};
@@ -874,7 +885,11 @@ export default function OrderForm() {
                       <div className="text-xs text-muted-foreground">
                         <span className="font-mono">{variant.sku}</span> · {formatMoney(variant.selling_price)} ·{" "}
                         {Number(variant.stock_quantity) <= 0 ? (
-                          <span className="font-medium text-red-600 dark:text-red-400">Out of stock</span>
+                          variant.product?.is_manufacturable ? (
+                            <span className="font-medium text-amber-600 dark:text-amber-400">Out of stock · Made to order</span>
+                          ) : (
+                            <span className="font-medium text-red-600 dark:text-red-400">Out of stock</span>
+                          )
                         ) : (
                           <span>{formatQty(variant.stock_quantity)} in stock</span>
                         )}
@@ -1210,6 +1225,18 @@ export default function OrderForm() {
             )}
           </div>
         </Card>
+
+        {!orderId && shortManufactured.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+            <span>
+              Not enough stock for {shortManufactured.map((row) => row.title).join(", ")}. Save the order as Pending,
+              then create a production order from its details. It's confirmed automatically when production is completed.
+            </span>
+            <Button type="button" size="sm" variant="outline" onClick={() => setForm({ ...form, status: String(STATUS_PENDING) })}>
+              Save as Pending
+            </Button>
+          </div>
+        )}
 
         {errors.status && (
           <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{errors.status}</p>
