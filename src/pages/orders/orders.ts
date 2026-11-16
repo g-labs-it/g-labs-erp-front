@@ -2,6 +2,7 @@
 // Constants must match OrderConstant on the backend.
 import { printPdf } from "@/lib/pdf";
 import type { OrderInvoice } from "@/pages/invoices/invoices";
+import type { ItemCustomization } from "@/pages/customizations/customizations";
 
 // Numbered in the order an order moves through them, so listing them by value follows the flow
 export const STATUS_PENDING = 1;
@@ -204,6 +205,9 @@ export interface OrderItem {
   price_type_label: string;
   unit_price: string;
   quantity: string;
+  // What the line's customizations add to it (line_total = unit_price × quantity + this - discount)
+  customization_total?: string;
+  customizations?: ItemCustomization[];
   discount_type: number;
   discount_value: string;
   discount: string;

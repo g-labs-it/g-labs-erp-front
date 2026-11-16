@@ -31,10 +31,11 @@ const items: NavItem[] = [
     title: "Catalogue",
     icon: Package,
     url: "/products",
-    permission: ["view product", "view product category"],
+    permission: ["view product", "view product category", "view customization"],
     items: [
       { title: "Products", url: "/products", permission: "view product" },
       { title: "Categories", url: "/product-categories", permission: "view product category" },
+      { title: "Customizations", url: "/customizations", permission: "view customization" },
       { title: "Stock", url: "/stock", permission: "view product" },
     ],
   },

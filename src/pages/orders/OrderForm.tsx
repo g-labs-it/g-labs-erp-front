@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,16 @@ import {
   toNumber,
 } from "./formHelpers";
 import NewCustomerDialog from "./NewCustomerDialog";
+import { usePermission } from "@/hooks/usePermission";
+import ItemCustomizations, { AddCustomizationButton } from "@/pages/customizations/ItemCustomizations";
+import {
+  CustomizationRow,
+  customizationPayload,
+  customizationRowFor,
+  customizationRowsFrom,
+  customizationsTotal,
+  useCustomizations,
+} from "@/pages/customizations/customizations";
 import CourierFeeDialog from "./CourierFeeDialog";
 import { Quotation, canConvertQuotation } from "@/pages/quotations/quotations";
 import {
@@ -74,6 +84,8 @@ interface ItemRow {
   discount_type: number;
   discount_value: string;
   remarks: string;
+  // Printing, branding and extras added to this line
+  customizations: CustomizationRow[];
 }
 
 interface OrderForm {
@@ -151,6 +163,8 @@ export default function OrderForm() {
   // Fardar Express and store pickup, with Fardar's fee rates
   const [deliveryOptions, setDeliveryOptions] = useState<DeliveryOption[]>([]);
   const [isCourierFeeOpen, setIsCourierFeeOpen] = useState(false);
+  const canCustomize = usePermission("view customization");
+  const { customizations } = useCustomizations(Boolean(tenantId) && canCustomize);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -241,6 +255,7 @@ export default function OrderForm() {
           discount_type: item.discount_type,
           discount_value: Number(item.discount_value) ? String(Number(item.discount_value)) : "",
           remarks: item.remarks || "",
+          customizations: customizationRowsFrom(item.customizations, true),
         })));
       })
       .catch((err) => {
@@ -296,6 +311,8 @@ export default function OrderForm() {
           discount_type: item.discount_type,
           discount_value: Number(item.discount_value) ? String(Number(item.discount_value)) : "",
           remarks: item.remarks || "",
+          // Copied as new lines of the order
+          customizations: customizationRowsFrom(item.customizations, false),
         })));
       })
       .catch((err) => {
@@ -374,6 +391,7 @@ export default function OrderForm() {
         discount_type: DISCOUNT_TYPE_AMOUNT,
         discount_value: "",
         remarks: "",
+        customizations: [],
       },
     ]);
     setErrors((e) => {
@@ -444,7 +462,9 @@ export default function OrderForm() {
   };
 
   const isCod = Number(form.payment_method) === PAYMENT_METHOD_COD;
-  const lineGross = (row: ItemRow) => round2(toNumber(row.unit_price) * toNumber(row.quantity));
+  // The product and its customizations; the line discount is taken from both, as on the backend
+  const lineGross = (row: ItemRow) =>
+    round2(toNumber(row.unit_price) * toNumber(row.quantity) + customizationsTotal(row.customizations, toNumber(row.quantity)));
   const lineDiscount = (row: ItemRow) => discountAmount(row.discount_type, row.discount_value, lineGross(row));
   const lineTotal = (row: ItemRow) => round2(lineGross(row) - lineDiscount(row));
   const subtotal = round2(rows.reduce((sum, row) => sum + lineTotal(row), 0));
@@ -482,6 +502,10 @@ export default function OrderForm() {
       if (toNumber(row.quantity) <= 0) next[`order_items.${i}.quantity`] = "Enter a quantity.";
       const rowDiscountError = discountError(row.discount_type, row.discount_value, lineGross(row), "The discount can't be more than the line total.");
       if (rowDiscountError) next[`order_items.${i}.discount_value`] = rowDiscountError;
+      row.customizations.forEach((line, j) => {
+        if (!line.customization_id) next[`order_items.${i}.customizations.${j}.customization_id`] = "Select a customization.";
+        if (line.unit_price === "" || toNumber(line.unit_price) < 0) next[`order_items.${i}.customizations.${j}.unit_price`] = "Enter a price.";
+      });
     });
     const orderDiscountError = discountError(form.discount_type, form.discount_value, subtotal, "The discount can't be more than the items total.");
     if (orderDiscountError) next.discount_value = orderDiscountError;
@@ -545,6 +569,7 @@ export default function OrderForm() {
         discount_type: row.discount_type,
         discount_value: toNumber(row.discount_value),
         remarks: row.remarks.trim() || null,
+        customizations: customizationPayload(row.customizations),
       })),
     };
     if (!orderId) payload.status = Number(form.status);
@@ -928,7 +953,8 @@ export default function OrderForm() {
                     const quantity = toNumber(row.quantity);
                     const shortOfStock = deductsStock && quantity > row.available;
                     return (
-                      <tr key={row.key} className="align-top">
+                      <Fragment key={row.key}>
+                      <tr className="align-top">
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40">
@@ -945,6 +971,15 @@ export default function OrderForm() {
                               </div>
                               {errors[`order_items.${index}.product_variant_id`] && (
                                 <p className="text-xs text-destructive">{errors[`order_items.${index}.product_variant_id`]}</p>
+                              )}
+                              {canCustomize && row.customizations.length === 0 && (
+                                <AddCustomizationButton
+                                  disabled={!customizations.some((c) => c.is_active)}
+                                  onClick={() => {
+                                    const first = customizations.find((c) => c.is_active);
+                                    if (first) updateRow(row.key, { customizations: [customizationRowFor(first)] });
+                                  }}
+                                />
                               )}
                             </div>
                           </div>
@@ -1029,6 +1064,16 @@ export default function OrderForm() {
                           </Button>
                         </td>
                       </tr>
+                      <ItemCustomizations
+                        rows={row.customizations}
+                        itemQuantity={quantity}
+                        customizations={customizations}
+                        onChange={(lines) => updateRow(row.key, { customizations: lines })}
+                        errorPrefix={`order_items.${index}.customizations`}
+                        errors={errors}
+                        colSpan={8}
+                      />
+                      </Fragment>
                     );
                   })
                 )}
