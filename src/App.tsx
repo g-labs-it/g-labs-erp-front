@@ -29,6 +29,7 @@ import RawMaterials from "./pages/raw-materials/RawMaterials.tsx";
 import Recipes from "./pages/recipes/Recipes.tsx";
 import Customizations from "./pages/customizations/Customizations.tsx";
 import ProductionOrders from "./pages/production/ProductionOrders.tsx";
+import ProductionForm from "./pages/production/ProductionForm.tsx";
 import Roles from "./pages/Roles.tsx";
 import Permissions from "./pages/Permissions.tsx";
 import ActivityLogs from "./pages/ActivityLogs.tsx";
@@ -93,6 +94,12 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view production order" />}>
                   <Route path="/production" element={<ProductionOrders />} />
+                </Route>
+                <Route element={<PermissionRoute requires="create production order" />}>
+                  <Route path="/production/create" element={<ProductionForm />} />
+                </Route>
+                <Route element={<PermissionRoute requires="edit production order" />}>
+                  <Route path="/production/:productionOrderId/edit" element={<ProductionForm />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view supplier" />}>
                   <Route path="/suppliers" element={<Suppliers />} />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,6 @@ import {
   PRODUCTION_STATUS_STYLES,
   ProductionOrder,
 } from "./production";
-import ProductionFormDialog from "./ProductionFormDialog";
 import ProductionDetailsDialog from "./ProductionDetailsDialog";
 
 export default function ProductionOrders() {
@@ -55,8 +55,6 @@ export default function ProductionOrders() {
   const [totalRecords, setTotalRecords] = useState(0);
 
   // Add / edit and details
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [detailsId, setDetailsId] = useState<number | null>(null);
 
   // Delete
@@ -136,10 +134,19 @@ export default function ProductionOrders() {
 
   const refetch = () => fetchProductionOrders({ page: currentPage, per_page: perPage });
 
-  const openForm = (productionOrderId: number | null) => {
-    setEditId(productionOrderId);
-    setIsFormOpen(true);
-  };
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // The form is its own page; after saving it comes back with ?view=<id> to show the order
+  const openForm = (productionOrderId: number | null) =>
+    navigate(productionOrderId ? `/production/${productionOrderId}/edit` : "/production/create");
+
+  useEffect(() => {
+    const viewId = Number(searchParams.get("view"));
+    if (!viewId) return;
+    setDetailsId(viewId);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const handleDeleteSubmit = async () => {
     if (!productionOrderToDelete) return;
@@ -454,24 +461,11 @@ export default function ProductionOrders() {
         </div>
       </Card>
 
-      <ProductionFormDialog
-        open={isFormOpen}
-        onOpenChange={setIsFormOpen}
-        productionOrderId={editId}
-        onSaved={(id) => {
-          refetch();
-          if (!editId && id) setDetailsId(id);
-        }}
-      />
-
       <ProductionDetailsDialog
         open={detailsId !== null}
         onOpenChange={(open) => !open && setDetailsId(null)}
         productionOrderId={detailsId}
-        onEdit={(id) => {
-          setDetailsId(null);
-          openForm(id);
-        }}
+        onEdit={(id) => openForm(id)}
         onChanged={refetch}
       />
 

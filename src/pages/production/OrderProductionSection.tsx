@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Factory } from "lucide-react";
 import { usePermission } from "@/hooks/usePermission";
 import { formatQty } from "@/pages/catalogue/catalogue";
 import { Order, itemTitle } from "@/pages/orders/orders";
-import ProductionFormDialog from "./ProductionFormDialog";
 import ProductionDetailsDialog from "./ProductionDetailsDialog";
 import { PRODUCTION_STATUS_CANCELLED, PRODUCTION_STATUS_STYLES } from "./production";
 
@@ -22,7 +22,10 @@ interface Props {
 export default function OrderProductionSection({ order, onChanged }: Props) {
   const canView = usePermission("view production order");
   const canCreate = usePermission("create production order");
-  const [formFor, setFormFor] = useState<{ productVariantId: number; quantity: number } | null>(null);
+  const navigate = useNavigate();
+  // The production form is its own page; it links the new production order to this order
+  const startProduction = (productVariantId: number, quantity: number) =>
+    navigate(`/production/create?order_id=${order.id}&product_variant_id=${productVariantId}&quantity=${quantity}`);
   const [detailsId, setDetailsId] = useState<number | null>(null);
 
   const productionOrders = order.production_orders || [];
@@ -73,7 +76,7 @@ export default function OrderProductionSection({ order, onChanged }: Props) {
                     {itemTitle(item)}: {formatQty(remaining)} not planned yet
                   </td>
                   <td className="px-4 py-2 text-right" colSpan={2}>
-                    <Button size="sm" variant="outline" onClick={() => setFormFor({ productVariantId: item.product_variant_id, quantity: remaining })}>
+                    <Button size="sm" variant="outline" onClick={() => startProduction(item.product_variant_id, remaining)}>
                       <Factory className="mr-1.5 h-4 w-4" /> Make {formatQty(remaining)}
                     </Button>
                   </td>
@@ -94,24 +97,11 @@ export default function OrderProductionSection({ order, onChanged }: Props) {
         </p>
       )}
 
-      <ProductionFormDialog
-        open={formFor !== null}
-        onOpenChange={(open) => !open && setFormFor(null)}
-        productionOrderId={null}
-        initial={formFor ? {
-          order: { id: order.id, code: order.code, status: order.status, status_label: order.status_label, customer: order.customer ?? null },
-          ...formFor,
-        } : null}
-        onSaved={(id) => {
-          onChanged();
-          if (id) setDetailsId(id);
-        }}
-      />
       <ProductionDetailsDialog
         open={detailsId !== null}
         onOpenChange={(open) => !open && setDetailsId(null)}
         productionOrderId={detailsId}
-        onEdit={() => setDetailsId(null)}
+        onEdit={(id) => navigate(`/production/${id}/edit`)}
         onChanged={onChanged}
       />
     </div>
