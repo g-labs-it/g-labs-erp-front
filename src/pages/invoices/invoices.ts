@@ -1,5 +1,6 @@
 import api from "@/lib/api";
 import { downloadPdf, openPdf } from "@/lib/pdf";
+import { pdfPath } from "@/pages/customizations/customizations";
 
 export interface Invoice {
   id: number;
@@ -39,14 +40,14 @@ export interface OrderInvoice {
 // Resolves with an error message when it fails, or null.
 export function openInvoicePdf(invoiceId: number | Promise<number>): Promise<string | null> {
   return openPdf(
-    Promise.resolve(invoiceId).then((id) => `/invoices/${id}/pdf`),
+    Promise.resolve(invoiceId).then((id) => pdfPath(`/invoices/${id}/pdf`)),
     "Failed to open the invoice"
   );
 }
 
 // Saves an invoice PDF as <code>.pdf. Resolves with an error message when it fails, or null.
 export function downloadInvoicePdf(invoice: Pick<Invoice, "id" | "code">): Promise<string | null> {
-  return downloadPdf(`/invoices/${invoice.id}/pdf`, `${invoice.code}.pdf`, "Failed to download the invoice");
+  return downloadPdf(pdfPath(`/invoices/${invoice.id}/pdf`), `${invoice.code}.pdf`, "Failed to download the invoice");
 }
 
 // Generates the order's invoice (or gets the one it has) and returns its ID

@@ -44,6 +44,7 @@ import {
   downloadQuotationPdf,
   openQuotationPdf,
 } from "./quotations";
+import { PdfLayoutToggle } from "@/pages/customizations/CustomizationDisplay";
 
 export default function Quotations() {
   const { user: authUser } = useAuth();
@@ -195,13 +196,16 @@ export default function Quotations() {
         <h1 className="text-3xl font-semibold tracking-tight">Quotations</h1>
         <p className="text-sm text-muted-foreground">Price items for customers and turn the accepted ones into orders.</p>
       </div>
-      {tenantId && (
-        <PermissionGuard requires="create quotation">
-          <Button onClick={() => navigate("/quotations/create")} className="shadow-[var(--shadow-elegant)]">
-            <Plus className="mr-1.5 h-4 w-4" /> New Quotation
-          </Button>
-        </PermissionGuard>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <PdfLayoutToggle />
+        {tenantId && (
+          <PermissionGuard requires="create quotation">
+            <Button onClick={() => navigate("/quotations/create")} className="shadow-[var(--shadow-elegant)]">
+              <Plus className="mr-1.5 h-4 w-4" /> New Quotation
+            </Button>
+          </PermissionGuard>
+        )}
+      </div>
     </div>
   );
 

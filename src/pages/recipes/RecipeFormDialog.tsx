@@ -239,7 +239,8 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto">
+      {/* Don't focus the product search on open, or its dropdown opens straight away */}
+      <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

@@ -45,6 +45,7 @@ import {
   formatDateTime,
   itemTitle,
 } from "./orders";
+import { ItemCustomizationList, PdfLayoutToggle } from "@/pages/customizations/CustomizationDisplay";
 
 interface OrderDetailsDialogProps {
   open: boolean;
@@ -242,6 +243,11 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                     onChanged();
                   }}
                 />
+                {(order.items || []).some((item) => (item.customizations || []).length > 0) && (
+                  <PermissionGuard requires="view invoice">
+                    <PdfLayoutToggle />
+                  </PermissionGuard>
+                )}
               </div>
 
             {targetStatus !== null && (
@@ -384,6 +390,7 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
                             <div className="font-medium">{itemTitle(item)}</div>
                             <div className="text-xs text-muted-foreground font-mono">{item.sku}</div>
                             {item.remarks && <div className="text-xs text-muted-foreground">{item.remarks}</div>}
+                            <ItemCustomizationList lines={item.customizations} />
                           </div>
                         </div>
                       </td>
