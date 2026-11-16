@@ -15,6 +15,7 @@ import OrderDetailsDialog from "@/pages/orders/OrderDetailsDialog";
 import QuotationLink from "@/pages/quotations/QuotationLink";
 import { ORDER_STATUS_STYLES, PAYMENT_STATUSES, PAYMENT_STATUS_STYLES } from "@/pages/orders/orders";
 import { downloadInvoicePdf, formatDate, Invoice, openInvoicePdf } from "./invoices";
+import { PdfLayoutToggle } from "@/pages/customizations/CustomizationDisplay";
 
 export default function Invoices() {
   const { user: authUser } = useAuth();
@@ -129,11 +130,14 @@ export default function Invoices() {
     Math.max(0, Math.round((Number(invoice.order.total) - Number(invoice.order.paid_amount)) * 100) / 100);
 
   const header = (
-    <div>
-      <h1 className="text-3xl font-semibold tracking-tight">Invoices</h1>
-      <p className="text-sm text-muted-foreground">
-        Invoices generated from orders. Each one shows the order's latest items and payments.
-      </p>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Invoices</h1>
+        <p className="text-sm text-muted-foreground">
+          Invoices generated from orders. Each one shows the order's latest items and payments.
+        </p>
+      </div>
+      <PdfLayoutToggle />
     </div>
   );
 

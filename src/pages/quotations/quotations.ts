@@ -1,7 +1,9 @@
 // Shared types, constants and helpers for the quotation pages.
 // Constants must match QuotationConstant on the backend.
 import { downloadPdf, openPdf } from "@/lib/pdf";
+import { pdfPath } from "@/pages/customizations/customizations";
 import type { CustomerSummary } from "@/pages/orders/orders";
+import type { ItemCustomization } from "@/pages/customizations/customizations";
 
 export const QUOTATION_STATUS_DRAFT = 1;
 export const QUOTATION_STATUS_SENT = 2;
@@ -52,6 +54,9 @@ export interface QuotationItem {
   price_type: number;
   unit_price: string;
   quantity: string;
+  // What the line's customizations add to it (line_total = unit_price × quantity + this - discount)
+  customization_total?: string;
+  customizations?: ItemCustomization[];
   discount_type: number;
   discount_value: string;
   discount: string;
@@ -110,10 +115,10 @@ export function defaultValidUntil(): string {
 
 // Opens a quotation PDF in a new tab. Resolves with an error message when it fails, or null.
 export function openQuotationPdf(quotationId: number): Promise<string | null> {
-  return openPdf(`/quotations/${quotationId}/pdf`, "Failed to open the quotation");
+  return openPdf(pdfPath(`/quotations/${quotationId}/pdf`), "Failed to open the quotation");
 }
 
 // Saves a quotation PDF as <code>.pdf. Resolves with an error message when it fails, or null.
 export function downloadQuotationPdf(quotation: Pick<Quotation, "id" | "code">): Promise<string | null> {
-  return downloadPdf(`/quotations/${quotation.id}/pdf`, `${quotation.code}.pdf`, "Failed to download the quotation");
+  return downloadPdf(pdfPath(`/quotations/${quotation.id}/pdf`), `${quotation.code}.pdf`, "Failed to download the quotation");
 }
