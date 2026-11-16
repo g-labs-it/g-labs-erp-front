@@ -1,20 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { AlertTriangle, ClipboardList, Layers, Loader2, Package, Settings2, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Building2, ClipboardList, Layers, Loader2, Package, Settings2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { usePermission } from "@/hooks/usePermission";
+import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import SearchPicker from "@/pages/orders/SearchPicker";
 import { ORDER_STATUS_STYLES, STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_PENDING } from "@/pages/orders/orders";
 import { ProductVariant, formatMoney, formatQty, variantTitle } from "@/pages/catalogue/catalogue";
@@ -48,27 +44,35 @@ interface ItemRow {
   quantity: string;
 }
 
-interface Props {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  // The draft to edit; null adds a new production order
-  productionOrderId: number | null;
-  onSaved: (productionOrderId: number) => void;
-  // Starts a new production order for a customer order's item (made to order)
-  initial?: { order: LinkedOrder; productVariantId: number; quantity: number } | null;
-}
-
 // Customer orders still waiting to be made (ProductionOrderConstant::LINKABLE_ORDER_STATUSES)
 const LINKABLE_ORDER_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED, STATUS_IN_PRODUCTION];
 
 const roundQty = (value: number) => Math.round(value * 1000) / 1000;
 
-export default function ProductionFormDialog({ open, onOpenChange, productionOrderId, onSaved, initial }: Props) {
+// The page for a new production order (/production/create) or for editing a draft
+// (/production/:productionOrderId/edit). A customer order's "Make N" opens it with
+// ?order_id=&product_variant_id=&quantity= to make that item to order
+export default function ProductionForm() {
+  const params = useParams();
+  const productionOrderId = params.productionOrderId ? Number(params.productionOrderId) : null;
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { user: authUser } = useAuth();
+  const tenantId = getEffectiveTenantId(authUser);
+  const backToList = () => navigate("/production");
+  const initial = !productionOrderId && searchParams.get("order_id") && searchParams.get("product_variant_id")
+    ? {
+      orderId: Number(searchParams.get("order_id")),
+      productVariantId: Number(searchParams.get("product_variant_id")),
+      quantity: Number(searchParams.get("quantity")) || 1,
+    }
+    : null;
+
   const canSave = usePermission(productionOrderId ? "edit production order" : "create production order");
   const canMoveStatus = usePermission("update production order status");
   // Costs are purchase information, so only those who can see purchases see them
   const canViewCost = usePermission("view purchase");
-  const { costTypes, reload: reloadCostTypes } = useCostTypes(open && canViewCost);
+  const { costTypes, reload: reloadCostTypes } = useCostTypes(Boolean(tenantId) && canViewCost);
   const [costTypesOpen, setCostTypesOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -86,7 +90,7 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!open) return;
+    if (!tenantId) return;
     setErrors({});
     setRecipeNote(null);
     if (!productionOrderId) {
@@ -96,10 +100,16 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
       setUnitCostRows([]);
       setExtraCostRows([]);
       setPlannedDate("");
-      setOrder(initial?.order ?? null);
+      setOrder(null);
       setRemarks("");
       if (initial) {
         setQuantity(String(initial.quantity));
+        api.get(`/orders/${initial.orderId}`)
+          .then((res) => setOrder(res.data?.data ?? null))
+          .catch((err) => {
+            console.error("Failed to load customer order", err);
+            toast.error(errorMessage(err, "Failed to load the customer order"));
+          });
         api.get(`/product-variants/${initial.productVariantId}`)
           .then((res) => selectVariant(res.data?.data, initial.quantity))
           .catch((err) => {
@@ -147,14 +157,14 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
       .catch((err) => {
         console.error("Failed to load production order", err);
         toast.error(errorMessage(err, "Failed to load production order"));
-        onOpenChange(false);
+        backToList();
       })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, productionOrderId]);
+  }, [tenantId, productionOrderId, searchParams]);
 
   const batch = Number(quantity) || 0;
   const materialCost = useMemo(
@@ -333,9 +343,9 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
               ? "Production started and raw materials taken out of stock"
               : "Production order saved as draft"
       );
-      onOpenChange(false);
       if (res.data?.data?.order_note) toast.info(res.data.data.order_note);
-      onSaved(res.data?.data?.id ?? productionOrderId);
+      // Back to the list with the saved order open
+      navigate(`/production?view=${res.data?.data?.id ?? productionOrderId}`);
     } catch (err) {
       console.error("Failed to save production order", err);
       const errs = fieldErrors(err);
@@ -349,26 +359,54 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
   const errorClass = (key: string) => (errors[key] ? "border-red-500 focus-visible:ring-red-500" : "");
   const busy = saving !== null;
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Don't focus the product search on open, or its dropdown opens straight away */}
-      <DialogContent className="sm:max-w-[950px] max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle>{productionOrderId ? "Edit Production Order" : "New Production Order"}</DialogTitle>
-        </DialogHeader>
+  const header = (
+    <div className="flex items-center gap-4">
+      <Button variant="ghost" size="icon" onClick={backToList} title="Back to production">
+        <ArrowLeft className="h-4 w-4" />
+      </Button>
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">{productionOrderId ? "Edit Production Order" : "New Production Order"}</h1>
+        <p className="text-sm text-muted-foreground">
+          {productionOrderId
+            ? "Change the draft before its raw materials leave stock."
+            : "Pick the product, the raw materials and the costs for the batch."}
+        </p>
+      </div>
+    </div>
+  );
 
-        {loading ? (
-          <div className="py-12 text-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
-          </div>
-        ) : (
+  if (!tenantId) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-12 text-center text-muted-foreground">
+          <Building2 className="h-8 w-8" />
+          <p>Select a tenant from the header to plan production.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {header}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (canSave) submit(PRODUCTION_STATUS_DRAFT);
             }}
-            className="space-y-5 pt-2"
+            className="space-y-6"
           >
+            <Card className="p-6 shadow-[var(--shadow-soft)]">
             <div className="grid grid-cols-1 md:grid-cols-[1fr_160px] gap-4">
               {/* Product */}
               <div className="space-y-2">
@@ -440,9 +478,10 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
                 {errors.quantity && <p className="text-xs text-destructive">{errors.quantity}</p>}
               </div>
             </div>
+            </Card>
 
             {/* Raw materials */}
-            <div className="space-y-2">
+            <Card className="space-y-2 p-6 shadow-[var(--shadow-soft)]">
               <div>
                 <Label>Raw materials for the whole batch <span className="text-red-500">*</span></Label>
                 <p className="text-xs text-muted-foreground">
@@ -567,10 +606,10 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
                   Not enough stock of {shortRows.map((row) => row.name).join(", ")}. You can save a draft, but it can't be started until you buy more.
                 </p>
               )}
-            </div>
+            </Card>
 
             {canViewCost && (
-              <div className="space-y-4">
+              <Card className="space-y-4 p-6 shadow-[var(--shadow-soft)]">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-end justify-between gap-2">
                     <div>
@@ -619,9 +658,10 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
                     emptyText="No extra costs."
                   />
                 </div>
-              </div>
+              </Card>
             )}
 
+            <Card className="p-6 shadow-[var(--shadow-soft)]">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="production-date">Planned Date</Label>
@@ -690,6 +730,7 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
                 {errors.remarks && <p className="text-xs text-destructive">{errors.remarks}</p>}
               </div>
             </div>
+            </Card>
 
             {canViewCost && (
               <div className="ml-auto w-full max-w-xs space-y-1 rounded-lg bg-muted/40 px-4 py-3 text-sm">
@@ -723,8 +764,8 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
 
             {errors.status && <p className="text-sm text-destructive text-right">{errors.status}</p>}
 
-            <DialogFooter className="pt-4 border-t border-border gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={backToList} disabled={busy}>
                 Cancel
               </Button>
               {canSave && (
@@ -745,11 +786,9 @@ export default function ProductionFormDialog({ open, onOpenChange, productionOrd
                   </Button>
                 </>
               )}
-            </DialogFooter>
+            </div>
           </form>
-        )}
-      </DialogContent>
       <CostTypesDialog open={costTypesOpen} onOpenChange={setCostTypesOpen} onChanged={reloadCostTypes} />
-    </Dialog>
+    </div>
   );
 }
