@@ -297,6 +297,7 @@ export interface Order {
     status: number;
     status_label: string;
     quantity: string;
+    received_quantity: string;
     completed_at: string | null;
   }[];
   created_by?: { id: number; name: string } | null;

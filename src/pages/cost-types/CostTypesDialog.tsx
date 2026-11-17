@@ -98,17 +98,18 @@ export default function CostTypesDialog({ open, onOpenChange, onChanged }: Props
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[560px] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Cost Types</DialogTitle>
+          <DialogTitle>Step Types</DialogTitle>
           <DialogDescription>
-            What it costs to make a product besides raw materials, e.g. Labour, Cutting, Printing, Packing.
-            Recipes use them per unit; production can also add them as extra costs for a batch.
+            The steps it takes to make your products, e.g. Cutting, Sewing, Printing, Packing. Recipes and production
+            orders use them, done in-house or by a supplier. Electricity, rent and monthly salaries aren't steps; they'll
+            be recorded as business expenses.
           </DialogDescription>
         </DialogHeader>
 
         {canCreate && (
           <form onSubmit={add} className="flex gap-2">
             <Input
-              placeholder="New cost type, e.g. Cutting"
+              placeholder="New step, e.g. Cutting"
               maxLength={100}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -126,7 +127,7 @@ export default function CostTypesDialog({ open, onOpenChange, onChanged }: Props
               <Loader2 className="h-5 w-5 animate-spin text-primary mx-auto" />
             </div>
           ) : costTypes.length === 0 ? (
-            <div className="px-4 py-6 text-center text-sm text-muted-foreground">No cost types yet.</div>
+            <div className="px-4 py-6 text-center text-sm text-muted-foreground">No step types yet.</div>
           ) : (
             <ul className="divide-y divide-border">
               {costTypes.map((type) => {

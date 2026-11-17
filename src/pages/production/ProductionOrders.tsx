@@ -14,7 +14,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, Eye, Package } from "lucide-react";
+import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, Eye, Factory, Package } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -26,10 +26,13 @@ import { formatDate } from "@/pages/orders/orders";
 import {
   PRODUCTION_DELETABLE_STATUSES,
   PRODUCTION_EDITABLE_STATUSES,
+  PRODUCTION_MATERIALS_ISSUED_STATUSES,
+  PRODUCTION_METHODS,
   PRODUCTION_STATUSES,
   PRODUCTION_STATUS_COMPLETED,
   PRODUCTION_STATUS_STYLES,
   ProductionOrder,
+  stepSupplierNames,
 } from "./production";
 import ProductionDetailsDialog from "./ProductionDetailsDialog";
 
@@ -45,6 +48,7 @@ export default function ProductionOrders() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [methodFilter, setMethodFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -68,7 +72,7 @@ export default function ProductionOrders() {
     }
     fetchProductionOrders({ page: currentPage, per_page: perPage });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, perPage, tenantId, statusFilter, dateFrom, dateTo]);
+  }, [currentPage, perPage, tenantId, statusFilter, methodFilter, dateFrom, dateTo]);
 
   const fetchProductionOrders = async (filters: { search?: string; page?: number; per_page?: number }) => {
     try {
@@ -77,6 +81,7 @@ export default function ProductionOrders() {
       const term = filters.search ?? search;
       if (term) params.search = term;
       if (statusFilter !== "") params.status = statusFilter;
+      if (methodFilter !== "") params.method = methodFilter;
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo) params.date_to = dateTo;
       if (filters.page) params.page = filters.page;
@@ -120,12 +125,13 @@ export default function ProductionOrders() {
     fetchProductionOrders({ page: 1, per_page: perPage });
   };
 
-  const hasFilters = search || statusFilter !== "" || dateFrom || dateTo;
+  const hasFilters = search || statusFilter !== "" || methodFilter !== "" || dateFrom || dateTo;
 
   const handleClearSearch = () => {
-    const onlySearch = statusFilter === "" && !dateFrom && !dateTo;
+    const onlySearch = statusFilter === "" && methodFilter === "" && !dateFrom && !dateTo;
     setSearch("");
     setStatusFilter("");
+    setMethodFilter("");
     setDateFrom("");
     setDateTo("");
     setCurrentPage(1);
@@ -165,7 +171,7 @@ export default function ProductionOrders() {
     }
   };
 
-  const columnCount = canViewCost ? 8 : 7;
+  const columnCount = canViewCost ? 9 : 8;
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -231,6 +237,23 @@ export default function ProductionOrders() {
               </select>
             </div>
 
+            <div className="space-y-1.5 min-w-[140px]">
+              <Label htmlFor="filter-method" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Made By
+              </Label>
+              <select
+                id="filter-method"
+                value={methodFilter}
+                onChange={(e) => { setMethodFilter(e.target.value); setCurrentPage(1); }}
+                className={`${selectClass} border-input`}
+              >
+                <option value="">All</option>
+                {Object.entries(PRODUCTION_METHODS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="filter-from" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Planned From
@@ -265,6 +288,7 @@ export default function ProductionOrders() {
                 <th className="px-6 py-3 font-medium">CODE</th>
                 <th className="px-6 py-3 font-medium">PRODUCT</th>
                 <th className="px-6 py-3 font-medium text-right">QTY</th>
+                <th className="px-6 py-3 font-medium">MADE BY</th>
                 <th className="px-6 py-3 font-medium">FOR ORDER</th>
                 {canViewCost && <th className="px-6 py-3 font-medium text-right">UNIT COST</th>}
                 <th className="px-6 py-3 font-medium">STATUS</th>
@@ -324,6 +348,19 @@ export default function ProductionOrders() {
                       </td>
                       <td className="px-6 py-4 align-middle text-right whitespace-nowrap font-medium">
                         {formatQty(productionOrder.quantity)} {variant?.product?.unit}
+                        {PRODUCTION_MATERIALS_ISSUED_STATUSES.includes(productionOrder.status) && (
+                          <div className="text-xs font-normal text-muted-foreground">{formatQty(productionOrder.received_quantity)} received</div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 align-middle whitespace-nowrap">
+                        {stepSupplierNames(productionOrder).length > 0 ? (
+                          <div className="flex items-start gap-1.5">
+                            <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
+                            <span className="whitespace-normal">{stepSupplierNames(productionOrder).join(", ")}</span>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">In-house</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 align-middle whitespace-nowrap">
                         {productionOrder.order ? (

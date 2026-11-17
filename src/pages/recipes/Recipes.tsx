@@ -155,7 +155,7 @@ export default function Recipes() {
         <div className="flex flex-wrap items-center gap-2">
           <PermissionGuard requires="view cost type">
             <Button variant="outline" onClick={() => setIsCostTypesOpen(true)}>
-              <Settings2 className="mr-1.5 h-4 w-4" /> Cost Types
+              <Settings2 className="mr-1.5 h-4 w-4" /> Step Types
             </Button>
           </PermissionGuard>
           <PermissionGuard requires="create recipe">

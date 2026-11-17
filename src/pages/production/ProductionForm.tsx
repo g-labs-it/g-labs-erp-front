@@ -17,11 +17,20 @@ import { ProductVariant, formatMoney, formatQty, variantTitle } from "@/pages/ca
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import { Recipe } from "@/pages/recipes/recipes";
 import CostLinesEditor from "@/pages/cost-types/CostLinesEditor";
+import ExtraCostsEditor from "@/pages/cost-types/ExtraCostsEditor";
 import CostTypesDialog from "@/pages/cost-types/CostTypesDialog";
-import { CostLineRow, MAX_PRODUCTION_COSTS, newCostLineKey, useCostTypes } from "@/pages/cost-types/costTypes";
+import {
+  CostLineRow,
+  ExtraCostRow,
+  MAX_PRODUCTION_COSTS,
+  StepSupplier,
+  lineTotal,
+  newCostLineKey,
+  useCostTypes,
+  useStepSuppliers,
+} from "@/pages/cost-types/costTypes";
 import {
   LinkedOrder,
-  PRODUCTION_COST_EXTRA,
   PRODUCTION_COST_PER_UNIT,
   PRODUCTION_MAX_ITEMS,
   PRODUCTION_STATUS_COMPLETED,
@@ -81,9 +90,14 @@ export default function ProductionForm() {
   const [quantity, setQuantity] = useState("1");
   const [rows, setRows] = useState<ItemRow[]>([]);
   // Cost lines are per unit (from the recipe); extra costs are for this batch only
-  const [unitCostRows, setUnitCostRows] = useState<CostLineRow[]>([]);
-  const [extraCostRows, setExtraCostRows] = useState<CostLineRow[]>([]);
+  // Production steps, in order, each per unit (times the quantity), once for this batch, or by
+  // salaried staff (no cost); and one-off extra costs (transport to a supplier)
+  const [costRows, setCostRows] = useState<CostLineRow[]>([]);
+  const [extraRows, setExtraRows] = useState<ExtraCostRow[]>([]);
   const [plannedDate, setPlannedDate] = useState("");
+  // Manufacturing suppliers a production step can be given to (plus any already on the draft)
+  const [currentSuppliers, setCurrentSuppliers] = useState<StepSupplier[]>([]);
+  const stepSuppliers = useStepSuppliers(Boolean(tenantId) && canViewCost, currentSuppliers);
   const [order, setOrder] = useState<LinkedOrder | null>(null);
   const [remarks, setRemarks] = useState("");
   const [recipeNote, setRecipeNote] = useState<string | null>(null);
@@ -97,8 +111,8 @@ export default function ProductionForm() {
       setVariant(null);
       setQuantity("1");
       setRows([]);
-      setUnitCostRows([]);
-      setExtraCostRows([]);
+      setCostRows([]);
+      setExtraRows([]);
       setPlannedDate("");
       setOrder(null);
       setRemarks("");
@@ -141,15 +155,26 @@ export default function ProductionForm() {
           touched: false,
           quantity: String(Number(item.quantity)),
         })));
-        const toRow = (cost: NonNullable<ProductionOrder["costs"]>[number], amount: string | null): CostLineRow => ({
+        // A per-unit line keeps its amount per unit; a batch line its amount for the batch
+        const toRow = (cost: NonNullable<ProductionOrder["costs"]>[number]): CostLineRow => ({
           key: newCostLineKey(),
           cost_type_id: cost.cost_type_id,
           description: cost.description || "",
-          amount: String(Number(amount ?? 0)),
+          amount: String(Number((cost.type === PRODUCTION_COST_PER_UNIT ? cost.unit_amount : cost.amount) ?? 0)),
+          supplier_id: cost.supplier_id,
+          type: cost.type,
         });
-        const costs = productionOrder.costs || [];
-        setUnitCostRows(costs.filter((cost) => cost.type === PRODUCTION_COST_PER_UNIT).map((cost) => toRow(cost, cost.unit_amount)));
-        setExtraCostRows(costs.filter((cost) => cost.type === PRODUCTION_COST_EXTRA).map((cost) => toRow(cost, cost.amount)));
+        // Keep a supplier on the draft listed even if it was since deactivated
+        const onDraft = (productionOrder.costs || [])
+          .filter((cost) => cost.supplier)
+          .map((cost) => ({ id: cost.supplier!.id, name: cost.supplier!.name, is_active: cost.supplier!.is_active }));
+        setCurrentSuppliers(onDraft);
+        setCostRows((productionOrder.costs || []).map(toRow));
+        setExtraRows((productionOrder.extra_costs || []).map((extra) => ({
+          key: newCostLineKey(),
+          description: extra.description,
+          amount: String(Number(extra.amount)),
+        })));
         setPlannedDate(productionOrder.planned_date || "");
         setOrder(productionOrder.order ?? null);
         setRemarks(productionOrder.remarks || "");
@@ -171,9 +196,11 @@ export default function ProductionForm() {
     () => rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * row.average_cost, 0),
     [rows]
   );
-  const unitCostsTotal = unitCostRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) * batch;
-  const extraCostsTotal = extraCostRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const totalCost = materialCost + unitCostsTotal + extraCostsTotal;
+  const stepsTotal = costRows.reduce((sum, row) => sum + lineTotal(row, batch), 0);
+  const extrasTotal = extraRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const totalCost = materialCost + stepsTotal + extrasTotal;
+  // What the suppliers' steps add up to
+  const outsourcedTotal = costRows.filter((row) => row.supplier_id).reduce((sum, row) => sum + lineTotal(row, batch), 0);
   const shortRows = rows.filter((row) => (Number(row.quantity) || 0) > row.stock);
 
   const clearError = (key: string) =>
@@ -231,11 +258,19 @@ export default function ProductionForm() {
         touched: false,
         quantity: String(roundQty(Number(item.quantity) * size)),
       })));
-      setUnitCostRows((recipe.costs || []).map((cost) => ({
+      // The recipe's steps and costs in order, per unit or per batch, with who usually does each step
+      setCostRows((recipe.costs || []).map((cost) => ({
         key: newCostLineKey(),
         cost_type_id: cost.cost_type_id,
         description: "",
         amount: String(Number(cost.amount)),
+        supplier_id: cost.supplier_id ?? null,
+        type: cost.type ?? PRODUCTION_COST_PER_UNIT,
+      })));
+      setCurrentSuppliers((recipe.costs || []).filter((cost) => cost.supplier).map((cost) => ({
+        id: cost.supplier!.id,
+        name: cost.supplier!.name,
+        is_active: cost.supplier!.is_active,
       })));
       setRecipeNote(recipe.is_active ? null : "Filled from an inactive recipe. Check the raw materials.");
       clearError("production_items");
@@ -302,8 +337,12 @@ export default function ProductionForm() {
     rows.forEach((row, index) => {
       if (!row.quantity || Number(row.quantity) <= 0) nextErrors[`production_items.${index}.quantity`] = "Enter a quantity above zero";
     });
-    [...unitCostRows, ...extraCostRows].forEach((row, index) => {
-      if (!row.cost_type_id) nextErrors[`production_costs.${index}.cost_type_id`] = "Select a cost";
+    extraRows.forEach((row, index) => {
+      if (!row.description.trim()) nextErrors[`production_extras.${index}.description`] = "Describe the cost";
+      if (row.amount === "" || Number(row.amount) < 0) nextErrors[`production_extras.${index}.amount`] = "Enter an amount";
+    });
+    costRows.forEach((row, index) => {
+      if (!row.cost_type_id) nextErrors[`production_costs.${index}.cost_type_id`] = "Select a step";
       if (row.amount === "" || Number(row.amount) < 0) nextErrors[`production_costs.${index}.amount`] = "Enter an amount";
     });
     setErrors(nextErrors);
@@ -316,16 +355,14 @@ export default function ProductionForm() {
       order_id: order?.id ?? null,
       remarks: remarks.trim() || null,
       production_items: rows.map((row) => ({ raw_material_id: row.raw_material_id, quantity: Number(row.quantity) })),
-      // Cost lines first, then extra costs, so error indexes match the two tables
-      production_costs: [
-        ...unitCostRows.map((row) => ({ type: PRODUCTION_COST_PER_UNIT, cost_type_id: row.cost_type_id, amount: Number(row.amount) })),
-        ...extraCostRows.map((row) => ({
-          type: PRODUCTION_COST_EXTRA,
-          cost_type_id: row.cost_type_id,
-          description: row.description.trim() || null,
-          amount: Number(row.amount),
-        })),
-      ],
+      production_costs: costRows.map((row) => ({
+        type: row.type ?? PRODUCTION_COST_PER_UNIT,
+        cost_type_id: row.cost_type_id,
+        supplier_id: row.supplier_id ?? null,
+        description: row.description.trim() || null,
+        amount: Number(row.amount),
+      })),
+      production_extras: extraRows.map((row) => ({ description: row.description.trim(), amount: Number(row.amount) })),
     };
     if (!productionOrderId) payload.status = status;
 
@@ -369,7 +406,7 @@ export default function ProductionForm() {
         <p className="text-sm text-muted-foreground">
           {productionOrderId
             ? "Change the draft before its raw materials leave stock."
-            : "Pick the product, the raw materials and the costs for the batch."}
+            : "Pick the product, how it's made and the raw materials for the batch."}
         </p>
       </div>
     </div>
@@ -406,7 +443,7 @@ export default function ProductionForm() {
             }}
             className="space-y-6"
           >
-            <Card className="p-6 shadow-[var(--shadow-soft)]">
+            <Card className="space-y-4 p-6 shadow-[var(--shadow-soft)]">
             <div className="grid grid-cols-1 md:grid-cols-[1fr_160px] gap-4">
               {/* Product */}
               <div className="space-y-2">
@@ -478,6 +515,7 @@ export default function ProductionForm() {
                 {errors.quantity && <p className="text-xs text-destructive">{errors.quantity}</p>}
               </div>
             </div>
+
             </Card>
 
             {/* Raw materials */}
@@ -613,49 +651,49 @@ export default function ProductionForm() {
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-end justify-between gap-2">
                     <div>
-                      <Label>Cost lines (per unit)</Label>
-                      <p className="text-xs text-muted-foreground">From the recipe, times the quantity. Change them if this batch differs.</p>
+                      <Label>Production Steps</Label>
+                      <p className="text-xs text-muted-foreground">
+                        From the recipe; change them for this batch. Charged per unit (times the quantity), per batch, or
+                        Salary for salaried in-house staff (no cost). Give a step to a supplier under "Done by".
+                      </p>
                     </div>
                     <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setCostTypesOpen(true)}>
-                      <Settings2 className="mr-1 h-3.5 w-3.5" /> Cost Types
+                      <Settings2 className="mr-1 h-3.5 w-3.5" /> Step Types
                     </Button>
                   </div>
                   <CostLinesEditor
-                    rows={unitCostRows}
+                    rows={costRows}
                     onChange={(next) => {
-                      setUnitCostRows(next);
+                      setCostRows(next);
                       clearCostErrors();
                     }}
                     costTypes={costTypes}
                     errors={errors}
                     errorPrefix="production_costs"
-                    amountLabel="PER UNIT"
+                    amountLabel="AMOUNT"
+                    withChargeType
                     multiplier={batch}
-                    maxRows={MAX_PRODUCTION_COSTS - extraCostRows.length}
-                    addLabel="Add Cost Line"
-                    emptyText="No cost lines."
+                    withDescription
+                    suppliers={stepSuppliers}
+                    maxRows={MAX_PRODUCTION_COSTS}
+                    addLabel="Add Step"
+                    emptyText="No steps."
                   />
                 </div>
                 <div className="space-y-2">
                   <div>
-                    <Label>Extra costs for this batch</Label>
-                    <p className="text-xs text-muted-foreground">One amount for the whole batch, e.g. a cutter paid for the job or transport to them.</p>
+                    <Label>Extra Costs</Label>
+                    <p className="text-xs text-muted-foreground">
+                      One-off costs of this batch that aren't a step, e.g. transport to a supplier or a courier for materials.
+                    </p>
                   </div>
-                  <CostLinesEditor
-                    rows={extraCostRows}
+                  <ExtraCostsEditor
+                    rows={extraRows}
                     onChange={(next) => {
-                      setExtraCostRows(next);
-                      clearCostErrors();
+                      setExtraRows(next);
+                      setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !key.startsWith("production_extras."))));
                     }}
-                    costTypes={costTypes}
                     errors={errors}
-                    errorPrefix="production_costs"
-                    errorOffset={unitCostRows.length}
-                    amountLabel="AMOUNT"
-                    withDescription
-                    maxRows={MAX_PRODUCTION_COSTS - unitCostRows.length}
-                    addLabel="Add Extra Cost"
-                    emptyText="No extra costs."
                   />
                 </div>
               </Card>
@@ -739,13 +777,21 @@ export default function ProductionForm() {
                   <span>{formatMoney(materialCost)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Cost lines</span>
-                  <span>{formatMoney(unitCostsTotal)}</span>
+                  <span className="text-muted-foreground">Steps</span>
+                  <span>{formatMoney(stepsTotal)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Extra costs</span>
-                  <span>{formatMoney(extraCostsTotal)}</span>
-                </div>
+                {extrasTotal > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Extra costs</span>
+                    <span>{formatMoney(extrasTotal)}</span>
+                  </div>
+                )}
+                {outsourcedTotal > 0 && (
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>Of which done by suppliers</span>
+                    <span>{formatMoney(outsourcedTotal)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-border pt-1 font-semibold">
                   <span>Estimated total</span>
                   <span>{formatMoney(totalCost)}</span>
