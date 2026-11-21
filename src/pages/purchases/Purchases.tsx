@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,15 @@ export default function Purchases() {
 
   // Dialog states
   const [viewingId, setViewingId] = useState<number | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ?view=<purchaseId> opens a purchase, e.g. from the money out report
+  useEffect(() => {
+    const viewId = Number(searchParams.get("view"));
+    if (!viewId) return;
+    setViewingId(viewId);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [payingPurchase, setPayingPurchase] = useState<Purchase | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [purchaseToDelete, setPurchaseToDelete] = useState<Purchase | null>(null);

@@ -15,7 +15,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store, Banknote, Printer } from "lucide-react";
+import { Search, Plus, Loader2, Eye, Pencil, Trash2, X, Building2, Truck, Store, Banknote, Printer, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -430,6 +430,15 @@ export default function Orders() {
                       >
                         {order.code}
                       </button>
+                      {(order.attachments_count ?? 0) > 0 && (
+                        <span
+                          className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-muted-foreground"
+                          title={`${order.attachments_count} ${order.attachments_count === 1 ? "artwork" : "artworks"}`}
+                        >
+                          <Paperclip className="h-3 w-3" />
+                          {order.attachments_count}
+                        </span>
+                      )}
                       <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
                       {order.quotation && (
                         <div className="text-xs text-muted-foreground whitespace-nowrap">

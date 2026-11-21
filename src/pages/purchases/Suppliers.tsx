@@ -48,8 +48,10 @@ interface Supplier {
   type: number;
   type_label: string;
   created_at: string;
-  // What is still owed on its received purchases
+  // What is still owed on its received purchases and its supplier bills
   balance_due: string | null;
+  // What its production steps marked done are owed but not billed yet
+  unbilled_amount?: string | number | null;
 }
 
 interface SupplierForm {
@@ -533,6 +535,11 @@ export default function Suppliers() {
                         <span className="font-medium text-red-600 dark:text-red-400">{formatMoney(supplier.balance_due ?? 0)}</span>
                       ) : (
                         <span className="text-muted-foreground">-</span>
+                      )}
+                      {Number(supplier.unbilled_amount) > 0 && (
+                        <div className="text-xs text-amber-600 dark:text-amber-400" title="Production steps done but not billed yet">
+                          + {formatMoney(supplier.unbilled_amount ?? 0)} not billed
+                        </div>
                       )}
                     </td>
                     <td className="px-6 py-4 align-middle">

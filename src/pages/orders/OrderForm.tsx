@@ -38,6 +38,8 @@ import {
   useCustomizations,
 } from "@/pages/customizations/customizations";
 import CourierFeeDialog from "./CourierFeeDialog";
+import OrderAttachments, { PendingArtworks } from "./OrderAttachments";
+import { uploadOrderAttachments } from "./orderAttachments";
 import { Quotation, canConvertQuotation } from "@/pages/quotations/quotations";
 import {
   CustomerSummary,
@@ -50,6 +52,7 @@ import {
   EDITABLE_STATUSES,
   NewCustomer,
   Order,
+  OrderAttachment,
   PAYMENT_METHOD_COD,
   PAYMENT_METHODS,
   PAYMENT_REFERENCE_HINTS,
@@ -155,6 +158,11 @@ export default function OrderForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
+  // Artworks: files picked on a new order are uploaded once it is saved; an edited order manages
+  // its saved files directly
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<OrderAttachment[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
 
   const [isNewCustomerOpen, setIsNewCustomerOpen] = useState(false);
   const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
@@ -195,6 +203,7 @@ export default function OrderForm() {
       setOrderStatus(null);
       setPaidSoFar(0);
       setQuotation(null);
+      setPendingFiles([]);
       if (fromQuotationId) loadQuotation(fromQuotationId);
       return;
     }
@@ -217,6 +226,7 @@ export default function OrderForm() {
         const holdsStock = STOCK_HOLDING_STATUSES.includes(order.status);
         setOrderStatus(order.status);
         setPaidSoFar(Number(order.paid_amount) || 0);
+        setAttachments(order.attachments || []);
         setForm({
           customer: order.customer ?? null,
           recipient_name: order.recipient_name,
@@ -577,8 +587,24 @@ export default function OrderForm() {
 
     try {
       setSubmitLoading(true);
-      if (orderId) await api.put(`/orders/${orderId}`, payload);
-      else await api.post("/orders", payload);
+      if (orderId) {
+        await api.put(`/orders/${orderId}`, payload);
+      } else {
+        const res = await api.post("/orders", payload);
+        const newOrder: Order = res.data?.data;
+        if (pendingFiles.length > 0) {
+          setUploadingFiles(true);
+          const result = await uploadOrderAttachments(newOrder.id, pendingFiles);
+          setUploadingFiles(false);
+          // The order is saved; failed files can be added again from its details
+          if (result.failed.length > 0) {
+            toast.error(
+              `Order ${newOrder.code} was saved, but ${result.failed.map((failure) => failure.name).join(", ")} `
+              + `couldn't be uploaded (${result.failed[0].message}). Add them from the order details.`
+            );
+          }
+        }
+      }
       toast.success(orderId
         ? "Order updated successfully"
         : quotation ? `Order created from quotation ${quotation.code}` : "Order created successfully");
@@ -594,6 +620,17 @@ export default function OrderForm() {
       toast.error(Object.values(serverErrors)[0] || errorMessage(err, "Failed to save order"));
     } finally {
       setSubmitLoading(false);
+      setUploadingFiles(false);
+    }
+  };
+
+  const reloadAttachments = async () => {
+    if (!orderId) return;
+    try {
+      const res = await api.get(`/orders/${orderId}`);
+      setAttachments(res.data?.data?.attachments || []);
+    } catch (err) {
+      console.error("Failed to reload the files", err);
     }
   };
 
@@ -1271,6 +1308,15 @@ export default function OrderForm() {
           </div>
         </Card>
 
+        {/* Customer artworks */}
+        <Card className="p-6 shadow-[var(--shadow-soft)]">
+          {orderId ? (
+            <OrderAttachments orderId={orderId} attachments={attachments} onChanged={reloadAttachments} />
+          ) : (
+            <PendingArtworks files={pendingFiles} onChange={setPendingFiles} />
+          )}
+        </Card>
+
         {!orderId && shortManufactured.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
             <span>
@@ -1297,7 +1343,7 @@ export default function OrderForm() {
           <Button type="submit" disabled={submitLoading} className="shadow-[var(--shadow-elegant)]">
             {submitLoading ? (
               <>
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> Saving...
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> {uploadingFiles ? "Uploading files..." : "Saving..."}
               </>
             ) : orderId ? (
               "Save Changes"

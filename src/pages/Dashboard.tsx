@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { Card } from "@/components/ui/card";
 import { LayoutDashboard, Users, FileText, Sliders } from "lucide-react";
+import DashboardProfit from "@/pages/reports/DashboardProfit";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -20,6 +21,8 @@ export default function Dashboard() {
           <h1 className="text-3xl font-semibold tracking-tight">Dashboard Overview</h1>
         </div>
       </div>
+
+      <DashboardProfit />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (

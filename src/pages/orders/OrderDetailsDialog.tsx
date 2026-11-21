@@ -15,10 +15,12 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "./AddPaymentDialog";
+import OrderAttachments from "./OrderAttachments";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
 import WhatsAppLink from "@/components/WhatsAppLink";
 import QuotationLink from "@/pages/quotations/QuotationLink";
 import OrderProductionSection from "@/pages/production/OrderProductionSection";
+import OrderProfitSection from "@/pages/reports/OrderProfitSection";
 import {
   canEditOrder,
   PAYMENT_CLOSED_STATUSES,
@@ -432,8 +434,14 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
               </div>
             </div>
 
+            {/* Profit (view profit report only) */}
+            <OrderProfitSection orderId={order.id} version={`${order.status}-${order.total}`} />
+
             {/* Production (made to order) */}
             <OrderProductionSection order={order} onChanged={paymentSaved} />
+
+            {/* Customer artworks */}
+            <OrderAttachments orderId={order.id} attachments={order.attachments || []} onChanged={paymentSaved} />
 
             {/* Payments */}
             <div className="space-y-2">

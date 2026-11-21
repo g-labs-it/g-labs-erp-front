@@ -21,7 +21,15 @@ import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import { RECIPE_MAX_ITEMS, Recipe } from "./recipes";
 import CostLinesEditor from "@/pages/cost-types/CostLinesEditor";
 import CostTypesDialog from "@/pages/cost-types/CostTypesDialog";
-import { CostLineRow, MAX_RECIPE_COSTS, newCostLineKey, useCostTypes } from "@/pages/cost-types/costTypes";
+import {
+  CHARGE_PER_BATCH,
+  CHARGE_PER_UNIT,
+  CostLineRow,
+  MAX_RECIPE_COSTS,
+  newCostLineKey,
+  useCostTypes,
+  useStepSuppliers,
+} from "@/pages/cost-types/costTypes";
 
 interface ItemRow {
   raw_material_id: number;
@@ -52,12 +60,23 @@ const rowsFromRecipe = (recipe: Recipe): ItemRow[] =>
     quantity: String(Number(item.quantity)),
   }));
 
+// The recipe's steps and costs as form rows, in their order, each per unit or per batch
 const costRowsFromRecipe = (recipe: Recipe): CostLineRow[] =>
   (recipe.costs || []).map((cost) => ({
     key: newCostLineKey(),
     cost_type_id: cost.cost_type_id,
     description: "",
     amount: String(Number(cost.amount)),
+    supplier_id: cost.supplier_id,
+    type: cost.type ?? CHARGE_PER_UNIT,
+  }));
+
+// Suppliers already on a recipe, so a deactivated one stays listed
+const suppliersOf = (recipe: Recipe) =>
+  (recipe.costs || []).filter((cost) => cost.supplier).map((cost) => ({
+    id: cost.supplier!.id,
+    name: cost.supplier!.name,
+    is_active: cost.supplier!.is_active,
   }));
 
 // Add, edit or (without edit permission) view the recipe of one manufactured product variant
@@ -73,7 +92,10 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
   const [saving, setSaving] = useState(false);
   const [variant, setVariant] = useState<ProductVariant | null>(null);
   const [rows, setRows] = useState<ItemRow[]>([]);
+  // Production steps, each per unit, once for a batch (a setup charge) or by salaried staff
   const [costRows, setCostRows] = useState<CostLineRow[]>([]);
+  const [recipeSuppliers, setRecipeSuppliers] = useState<{ id: number; name: string; is_active?: number }[]>([]);
+  const stepSuppliers = useStepSuppliers(open && canViewCost, recipeSuppliers);
   const [remarks, setRemarks] = useState("");
   const [status, setStatus] = useState("1");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -85,6 +107,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
       setVariant(null);
       setRows([]);
       setCostRows([]);
+      setRecipeSuppliers([]);
       setRemarks("");
       setStatus("1");
       return;
@@ -99,6 +122,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
         setVariant(recipe.product_variant ?? null);
         setRows(rowsFromRecipe(recipe));
         setCostRows(costRowsFromRecipe(recipe));
+        setRecipeSuppliers(suppliersOf(recipe));
         setRemarks(recipe.remarks || "");
         setStatus(String(recipe.is_active ?? 1));
       })
@@ -118,7 +142,9 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     () => rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * row.average_cost, 0),
     [rows]
   );
-  const otherCost = costRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const isBatch = (row: CostLineRow) => (row.type ?? CHARGE_PER_UNIT) === CHARGE_PER_BATCH;
+  const otherCost = costRows.filter((row) => !isBatch(row)).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const batchCost = costRows.filter(isBatch).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const unitCost = materialCost + otherCost;
   const sellingPrice = variant?.selling_price !== null && variant?.selling_price !== undefined
     ? Number(variant.selling_price)
@@ -178,6 +204,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
   const copyFrom = (recipe: Recipe) => {
     setRows(rowsFromRecipe(recipe));
     setCostRows(costRowsFromRecipe(recipe));
+    setRecipeSuppliers((current) => [...current, ...suppliersOf(recipe)]);
     setErrors({});
     toast.success(`Copied from ${recipe.product_variant ? variantTitle(recipe.product_variant) : "the recipe"}. Change what differs.`);
   };
@@ -215,7 +242,12 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
       remarks: remarks.trim() || null,
       is_active: Number(status),
       recipe_items: rows.map((row) => ({ raw_material_id: row.raw_material_id, quantity: Number(row.quantity) })),
-      recipe_costs: costRows.map((row) => ({ cost_type_id: row.cost_type_id, amount: Number(row.amount) })),
+      recipe_costs: costRows.map((row) => ({
+        type: row.type ?? CHARGE_PER_UNIT,
+        cost_type_id: row.cost_type_id,
+        supplier_id: row.supplier_id ?? null,
+        amount: Number(row.amount),
+      })),
     };
 
     try {
@@ -472,15 +504,17 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
               <div className="space-y-2">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
-                    <Label>Other costs for one unit</Label>
+                    <Label>Production Steps</Label>
                     {!readOnly && (
                       <p className="text-xs text-muted-foreground">
-                        Labour, cutting, printing, packing and the like. Electricity and rent are business expenses, not product costs.
+                        The steps to make one unit, in order (cutting, sewing, printing, packing...). "Done by" is In-house or
+                        the supplier who usually does it. Charged per unit (piece rate), per batch (e.g. a setup charge), or
+                        Salary for in-house staff on a monthly salary (no product cost).
                       </p>
                     )}
                   </div>
                   <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setCostTypesOpen(true)}>
-                    <Settings2 className="mr-1 h-3.5 w-3.5" /> Cost Types
+                    <Settings2 className="mr-1 h-3.5 w-3.5" /> Step Types
                   </Button>
                 </div>
                 <CostLinesEditor
@@ -492,11 +526,13 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                   costTypes={costTypes}
                   errors={errors}
                   errorPrefix="recipe_costs"
-                  amountLabel="PER UNIT"
+                  amountLabel="AMOUNT"
+                  withChargeType
                   uniqueTypes
+                  suppliers={stepSuppliers}
                   maxRows={MAX_RECIPE_COSTS}
-                  addLabel="Add Cost"
-                  emptyText={costTypes.length === 0 ? "No cost types yet. Add them with Cost Types." : "No other costs."}
+                  addLabel="Add Step"
+                  emptyText={costTypes.length === 0 ? "No step types yet. Add them with Step Types." : "No steps."}
                   readOnly={readOnly}
                 />
               </div>
@@ -544,7 +580,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                   <span>{formatMoney(materialCost)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Other costs</span>
+                  <span className="text-muted-foreground">Steps</span>
                   <span>{formatMoney(otherCost)}</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 font-semibold">
@@ -561,6 +597,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                 )}
                 <p className="pt-1 text-[11px] text-muted-foreground">
                   At today's average raw material costs.
+                  {batchCost > 0 && ` Plus ${formatMoney(batchCost)} per batch, spread over the batch.`}
                 </p>
               </div>
             )}

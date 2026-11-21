@@ -1,5 +1,5 @@
-// Shared types and helpers for cost types: the tenant's names for what it costs to make something
-// besides raw materials (labour, cutting, packing...). Must match CostTypeConstant on the backend.
+// Shared types and helpers for cost types, shown as "step types": the tenant's production steps
+// (cutting, sewing, printing, packing, labour...). Must match CostTypeConstant on the backend.
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 
@@ -19,7 +19,41 @@ export interface CostLineRow {
   cost_type_id: number | null;
   description: string;
   amount: string;
+  // The supplier doing this step; null when done in-house
+  supplier_id?: number | null;
+  // Charged per unit (times the quantity) or once for the batch; per unit when not set
+  type?: number;
 }
+
+// How a step is charged (ProductionOrderConstant::COST_PER_UNIT / COST_EXTRA / COST_SALARY): per
+// unit (piece rate or a supplier's rate), once per batch, or by salaried in-house staff (no product
+// cost: the salary is a monthly business expense)
+export const CHARGE_PER_UNIT = 1;
+export const CHARGE_PER_BATCH = 2;
+export const CHARGE_SALARY = 3;
+
+export const CHARGE_TYPES: Record<number, string> = {
+  [CHARGE_PER_UNIT]: "Per unit",
+  [CHARGE_PER_BATCH]: "Per batch",
+  [CHARGE_SALARY]: "Salary",
+};
+
+// A row's amount for the batch: per unit times the quantity, a batch amount as it is, a salaried
+// step nothing
+export const lineTotal = (row: Pick<CostLineRow, "amount" | "type">, quantity: number) => {
+  const type = row.type ?? CHARGE_PER_UNIT;
+  if (type === CHARGE_SALARY) return 0;
+  return (Number(row.amount) || 0) * (type === CHARGE_PER_BATCH ? 1 : quantity);
+};
+
+// A one-off cost of a production order besides its steps (transport to a supplier, a courier)
+export interface ExtraCostRow {
+  key: string;
+  description: string;
+  amount: string;
+}
+
+export const MAX_EXTRA_COSTS = 20;
 
 let rowKey = 0;
 export const newCostLineKey = () => `cost-${++rowKey}`;
@@ -46,4 +80,27 @@ export function useCostTypes(enabled: boolean) {
   }, [enabled, reload]);
 
   return { costTypes, loading, reload };
+}
+
+// A supplier a production step can be given to (a manufacturing supplier)
+export interface StepSupplier {
+  id: number;
+  name: string;
+  is_active?: number;
+}
+
+// Loads the tenant's active manufacturing suppliers while `enabled`, plus `current` (suppliers already
+// on the recipe or order), so a deactivated one stays listed where it is used
+export function useStepSuppliers(enabled: boolean, current: StepSupplier[]) {
+  const [active, setActive] = useState<StepSupplier[]>([]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    // Must match SupplierConstant::TYPE_MANUFACTURING
+    api.get("/suppliers", { params: { type: 2, is_active: 1 } })
+      .then((res) => setActive((res.data?.data || []).map((s: StepSupplier) => ({ id: s.id, name: s.name, is_active: 1 }))))
+      .catch((err) => console.error("Failed to load suppliers", err));
+  }, [enabled]);
+
+  return [...active, ...current.filter((supplier) => !active.some((a) => a.id === supplier.id))];
 }

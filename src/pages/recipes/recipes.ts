@@ -20,10 +20,15 @@ export interface RecipeItem {
   };
 }
 
-// What one unit costs besides raw materials (labour, cutting...)
+// A step (cutting, sewing, printing...) or other cost of the product: per unit, or one amount for a
+// batch (ProductionOrderConstant::COST_*), and who usually does a step (none: in-house)
 export interface RecipeCost {
   id: number;
   cost_type_id: number;
+  type: number;
+  type_label: string;
+  supplier_id: number | null;
+  supplier?: { id: number; code: string; name: string; is_active?: number; deleted_at?: string | null } | null;
   amount: string;
   position: number;
   cost_type?: CostType;
@@ -34,9 +39,11 @@ export interface Recipe {
   product_variant_id: number;
   remarks: string | null;
   is_active: number;
-  // Raw materials for one unit at their average costs, the cost lines, and both together
+  // Raw materials for one unit at their average costs, the per-unit steps and costs, and both
+  // together; batch charges are on top, whatever the batch size
   material_cost: number | null;
   other_cost: number | null;
+  batch_cost: number | null;
   unit_cost: number | null;
   items_count?: number;
   items?: RecipeItem[];
