@@ -335,6 +335,37 @@ export function formatDateTime(value: string | null | undefined): string {
   });
 }
 
+// An order (and a production order making its products) is highlighted when its collection or
+// delivery date is this many days away or less, or already passed
+export const COLLECTION_ALERT_DAYS = 3;
+
+// Statuses in which the shop still has to get the order ready, so a close collection date matters
+export const COLLECTION_ALERT_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_READY_TO_DISPATCH];
+
+// Days from today to a Y-m-d date (negative once it has passed), counted in local calendar days
+export function daysUntil(date: string): number {
+  const [year, month, day] = date.slice(0, 10).split("-").map(Number);
+  const today = new Date();
+  const target = new Date(year, month - 1, day);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((target.getTime() - start.getTime()) / 86_400_000);
+}
+
+// "Today", "Tomorrow", "In 3 days" or "2 days overdue"
+export function dueLabel(date: string): string {
+  const days = daysUntil(date);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days > 1) return `In ${days} days`;
+  return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+}
+
+// Whether an order still being prepared is collected (or delivered) within COLLECTION_ALERT_DAYS, or the date has passed
+export function isOrderCollectionDue(order: Pick<Order, "status" | "delivery_date">): boolean {
+  if (!order.delivery_date || !COLLECTION_ALERT_STATUSES.includes(order.status)) return false;
+  return daysUntil(order.delivery_date) <= COLLECTION_ALERT_DAYS;
+}
+
 // The most orders whose labels print at once (OrderConstant::LABELS_MAX_PER_PRINT)
 export const LABELS_MAX_PER_PRINT = 200;
 

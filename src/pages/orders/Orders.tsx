@@ -42,7 +42,10 @@ import {
   PAYMENT_METHOD_COD,
   PAYMENT_METHODS,
   PAYMENT_STATUS_STYLES,
+  dueLabel,
+  formatDate,
   formatDateTime,
+  isOrderCollectionDue,
   LABELS_MAX_PER_PRINT,
   printOrderLabels,
 } from "./orders";
@@ -407,154 +410,171 @@ export default function Orders() {
                   </td>
                 </tr>
               ) : (
-                orders.map((order, index) => (
-                  <tr
-                    key={order.id}
-                    className={`transition-colors ${selected.has(order.id) ? "bg-primary/5" : "hover:bg-muted/30"}`}
-                  >
-                    <td className="px-6 py-4 text-muted-foreground align-middle">
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          checked={selected.has(order.id)}
-                          onCheckedChange={(checked) => toggleSelected([order], checked === true)}
-                          aria-label={`Select order ${order.code}`}
-                        />
-                        {(currentPage - 1) * perPage + index + 1}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 align-middle">
-                      <button
-                        type="button"
-                        className="font-mono text-xs font-medium text-primary hover:underline"
-                        onClick={() => setViewingId(order.id)}
-                      >
-                        {order.code}
-                      </button>
-                      {(order.attachments_count ?? 0) > 0 && (
-                        <span
-                          className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-muted-foreground"
-                          title={`${order.attachments_count} ${order.attachments_count === 1 ? "artwork" : "artworks"}`}
-                        >
-                          <Paperclip className="h-3 w-3" />
-                          {order.attachments_count}
-                        </span>
-                      )}
-                      <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
-                      {order.quotation && (
-                        <div className="text-xs text-muted-foreground whitespace-nowrap">
-                          from <QuotationLink quotation={order.quotation} />
+                orders.map((order, index) => {
+                  // Still being prepared and collected (or delivered) within 3 days
+                  const collectionDue = isOrderCollectionDue(order);
+                  return (
+                    <tr
+                      key={order.id}
+                      className={`transition-colors ${
+                        collectionDue
+                          ? "bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60"
+                          : selected.has(order.id) ? "bg-primary/5" : "hover:bg-muted/30"
+                      }`}
+                    >
+                      <td className="px-6 py-4 text-muted-foreground align-middle">
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            checked={selected.has(order.id)}
+                            onCheckedChange={(checked) => toggleSelected([order], checked === true)}
+                            aria-label={`Select order ${order.code}`}
+                          />
+                          {(currentPage - 1) * perPage + index + 1}
                         </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 align-middle">
-                      <div className="font-medium">{order.recipient_name}</div>
-                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                        {order.recipient_phone}
-                        <WhatsAppLink phone={order.recipient_phone} />
-                        {order.city ? ` · ${order.city}` : ""}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 align-middle">
-                      <div className="flex flex-col items-start gap-1">
-                        <span
-                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${DELIVERY_METHOD_STYLES[order.delivery_method] || ""}`}
-                        >
-                          {order.delivery_method === DELIVERY_METHOD_PICKUP ? (
-                            <Store className="h-3 w-3" />
-                          ) : (
-                            <Truck className="h-3 w-3" />
-                          )}
-                          {order.delivery_method_label || DELIVERY_METHODS[order.delivery_method]}
-                        </span>
-                        {order.delivery_method !== DELIVERY_METHOD_PICKUP && (
-                          order.courier_waybill ? (
-                            <span className="font-mono text-xs text-muted-foreground" title="Courier waybill">
-                              {order.courier_waybill}
-                            </span>
-                          ) : COURIER_BOOKABLE_STATUSES.includes(order.status) ? (
-                            <span className="text-xs text-amber-600 dark:text-amber-400">Not booked</span>
-                          ) : null
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 align-middle">{order.items_count ?? "-"}</td>
-                    <td className="px-6 py-4 align-middle whitespace-nowrap font-medium">{formatMoney(order.total)}</td>
-                    <td className="px-6 py-4 align-middle">
-                      <div className="flex flex-col items-start gap-1">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${PAYMENT_STATUS_STYLES[order.payment_status] || ""}`}>
-                          {order.payment_status_label}
-                        </span>
-                        <span className="text-xs text-muted-foreground whitespace-nowrap">
-                          {order.payment_method === PAYMENT_METHOD_COD
-                            ? `COD ${formatMoney(order.cod_amount)}`
-                            : order.payment_method_label}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 align-middle">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ORDER_STATUS_STYLES[order.status] || ""}`}>
-                        {order.status_label}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right align-middle">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground border border-border rounded-lg transition-colors"
+                      </td>
+                      <td className="px-6 py-4 align-middle">
+                        <button
+                          type="button"
+                          className="font-mono text-xs font-medium text-primary hover:underline"
                           onClick={() => setViewingId(order.id)}
-                          title="View Order"
                         >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <InvoiceButton order={order} onGenerated={refetch} />
-                        {canTakePayment(order) && (
-                          <PermissionGuard requires="create order payment">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-900/30 border border-border hover:border-green-200 dark:hover:border-green-800 rounded-lg transition-colors"
-                              onClick={() => setPayingOrder(order)}
-                              disabled={paymentsLockedByCourier(order)}
-                              title={paymentsLockedByCourier(order) ? "Payments can't be changed after the courier booking" : "Add Payment"}
-                            >
-                              <Banknote className="h-4 w-4" />
-                            </Button>
-                          </PermissionGuard>
+                          {order.code}
+                        </button>
+                        {(order.attachments_count ?? 0) > 0 && (
+                          <span
+                            className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-muted-foreground"
+                            title={`${order.attachments_count} ${order.attachments_count === 1 ? "artwork" : "artworks"}`}
+                          >
+                            <Paperclip className="h-3 w-3" />
+                            {order.attachments_count}
+                          </span>
                         )}
-                        {canEditOrder(order) && (
-                          <PermissionGuard requires="edit order">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-border hover:border-blue-200 dark:hover:border-blue-800 rounded-lg transition-colors"
-                              onClick={() => openEdit(order.id)}
-                              title="Edit Order"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          </PermissionGuard>
+                        <div className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(order.created_at)}</div>
+                        {order.quotation && (
+                          <div className="text-xs text-muted-foreground whitespace-nowrap">
+                            from <QuotationLink quotation={order.quotation} />
+                          </div>
                         )}
-                        {DELETABLE_STATUSES.includes(order.status) && (
-                          <PermissionGuard requires="delete order">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 border border-border hover:border-red-200 dark:hover:border-red-800 rounded-lg transition-colors"
-                              onClick={() => {
-                                setOrderToDelete(order);
-                                setIsDeleteOpen(true);
-                              }}
-                              title="Delete Order"
+                      </td>
+                      <td className="px-6 py-4 align-middle">
+                        <div className="font-medium">{order.recipient_name}</div>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          {order.recipient_phone}
+                          <WhatsAppLink phone={order.recipient_phone} />
+                          {order.city ? ` · ${order.city}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 align-middle">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${DELIVERY_METHOD_STYLES[order.delivery_method] || ""}`}
+                          >
+                            {order.delivery_method === DELIVERY_METHOD_PICKUP ? (
+                              <Store className="h-3 w-3" />
+                            ) : (
+                              <Truck className="h-3 w-3" />
+                            )}
+                            {order.delivery_method_label || DELIVERY_METHODS[order.delivery_method]}
+                          </span>
+                          {order.delivery_method !== DELIVERY_METHOD_PICKUP && (
+                            order.courier_waybill ? (
+                              <span className="font-mono text-xs text-muted-foreground" title="Courier waybill">
+                                {order.courier_waybill}
+                              </span>
+                            ) : COURIER_BOOKABLE_STATUSES.includes(order.status) ? (
+                              <span className="text-xs text-amber-600 dark:text-amber-400">Not booked</span>
+                            ) : null
+                          )}
+                          {order.delivery_date && (
+                            <span
+                              className={`whitespace-nowrap text-xs ${collectionDue ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground"}`}
+                              title={order.delivery_method === DELIVERY_METHOD_PICKUP ? "Collection date" : "Delivery date"}
                             >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </PermissionGuard>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                              {order.delivery_method === DELIVERY_METHOD_PICKUP ? "Collect" : "Deliver"} {formatDate(order.delivery_date)}
+                              {collectionDue && ` · ${dueLabel(order.delivery_date)}`}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 align-middle">{order.items_count ?? "-"}</td>
+                      <td className="px-6 py-4 align-middle whitespace-nowrap font-medium">{formatMoney(order.total)}</td>
+                      <td className="px-6 py-4 align-middle">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${PAYMENT_STATUS_STYLES[order.payment_status] || ""}`}>
+                            {order.payment_status_label}
+                          </span>
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                            {order.payment_method === PAYMENT_METHOD_COD
+                              ? `COD ${formatMoney(order.cod_amount)}`
+                              : order.payment_method_label}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 align-middle">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ORDER_STATUS_STYLES[order.status] || ""}`}>
+                          {order.status_label}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right align-middle">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground border border-border rounded-lg transition-colors"
+                            onClick={() => setViewingId(order.id)}
+                            title="View Order"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <InvoiceButton order={order} onGenerated={refetch} />
+                          {canTakePayment(order) && (
+                            <PermissionGuard requires="create order payment">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-900/30 border border-border hover:border-green-200 dark:hover:border-green-800 rounded-lg transition-colors"
+                                onClick={() => setPayingOrder(order)}
+                                disabled={paymentsLockedByCourier(order)}
+                                title={paymentsLockedByCourier(order) ? "Payments can't be changed after the courier booking" : "Add Payment"}
+                              >
+                                <Banknote className="h-4 w-4" />
+                              </Button>
+                            </PermissionGuard>
+                          )}
+                          {canEditOrder(order) && (
+                            <PermissionGuard requires="edit order">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-border hover:border-blue-200 dark:hover:border-blue-800 rounded-lg transition-colors"
+                                onClick={() => openEdit(order.id)}
+                                title="Edit Order"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            </PermissionGuard>
+                          )}
+                          {DELETABLE_STATUSES.includes(order.status) && (
+                            <PermissionGuard requires="delete order">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 border border-border hover:border-red-200 dark:hover:border-red-800 rounded-lg transition-colors"
+                                onClick={() => {
+                                  setOrderToDelete(order);
+                                  setIsDeleteOpen(true);
+                                }}
+                                title="Delete Order"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </PermissionGuard>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
