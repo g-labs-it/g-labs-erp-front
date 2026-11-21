@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, Settings, Gift, LogOut, ChevronRight,
-  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText, Factory, Handshake,
+  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText, Factory, Handshake, Receipt, BarChart3,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -53,6 +53,8 @@ const items: NavItem[] = [
       { title: "Supplier Bills", url: "/supplier-bills", permission: "view supplier bill" },
     ],
   },
+  { title: "Expenses", url: "/expenses", icon: Receipt, permission: "view expense" },
+  { title: "Reports", url: "/reports", icon: BarChart3, permission: "view profit report" },
   {
     title: "User Management",
     icon: Users,
