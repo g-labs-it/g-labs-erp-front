@@ -80,6 +80,25 @@ export async function downloadPdf(path: string, filename: string, fallbackError:
   }
 }
 
+// Saves any file from the API under the given file name. Resolves with an error message when it fails, or null.
+export async function downloadFile(path: string, filename: string, fallbackError: string): Promise<string | null> {
+  try {
+    const res = await api.get(path, { params: { download: 1 }, responseType: "blob" });
+    const url = URL.createObjectURL(res.data as Blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    return null;
+  } catch (err) {
+    console.error(fallbackError, err);
+    return readError(err, fallbackError);
+  }
+}
+
 // The hidden frame of the last printed PDF; replaced on the next print, since the print dialog may still be reading it
 let printFrame: { frame: HTMLIFrameElement; url: string } | null = null;
 

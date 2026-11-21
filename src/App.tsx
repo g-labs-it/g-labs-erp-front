@@ -25,6 +25,8 @@ import QuotationForm from "./pages/quotations/QuotationForm.tsx";
 import Suppliers from "./pages/purchases/Suppliers.tsx";
 import Purchases from "./pages/purchases/Purchases.tsx";
 import SupplierBills from "./pages/supplier-bills/SupplierBills.tsx";
+import Expenses from "./pages/expenses/Expenses.tsx";
+import Reports from "./pages/reports/Reports.tsx";
 import PurchaseForm from "./pages/purchases/PurchaseForm.tsx";
 import RawMaterials from "./pages/raw-materials/RawMaterials.tsx";
 import Recipes from "./pages/recipes/Recipes.tsx";
@@ -107,6 +109,12 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view supplier bill" />}>
                   <Route path="/supplier-bills" element={<SupplierBills />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view expense" />}>
+                  <Route path="/expenses" element={<Expenses />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view profit report" />}>
+                  <Route path="/reports" element={<Reports />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view purchase" />}>
                   <Route path="/purchases" element={<Purchases />} />
