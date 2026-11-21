@@ -15,6 +15,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import PermissionGuard from "@/components/PermissionGuard";
 import { formatMoney, formatQty } from "@/pages/catalogue/catalogue";
 import AddPaymentDialog from "./AddPaymentDialog";
+import OrderAttachments from "./OrderAttachments";
 import InvoiceButton from "@/pages/invoices/InvoiceButton";
 import WhatsAppLink from "@/components/WhatsAppLink";
 import QuotationLink from "@/pages/quotations/QuotationLink";
@@ -438,6 +439,9 @@ export default function OrderDetailsDialog({ open, onOpenChange, orderId, onEdit
 
             {/* Production (made to order) */}
             <OrderProductionSection order={order} onChanged={paymentSaved} />
+
+            {/* Customer artworks */}
+            <OrderAttachments orderId={order.id} attachments={order.attachments || []} onChanged={paymentSaved} />
 
             {/* Payments */}
             <div className="space-y-2">

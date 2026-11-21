@@ -249,6 +249,19 @@ export interface OrderPayment {
   created_by?: { id: number; name: string } | null;
 }
 
+// A file attached to an order, such as the customer's artwork (OrderAttachmentConstant)
+export interface OrderAttachment {
+  id: number;
+  order_id: number;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  // An image or a PDF the browser can show; anything else (AI, PSD, CDR, SVG, ZIP) is only downloaded
+  is_viewable: boolean;
+  created_at: string;
+  created_by?: { id: number; name: string } | null;
+}
+
 export interface Order {
   id: number;
   code: string;
@@ -281,10 +294,12 @@ export interface Order {
   remarks: string | null;
   created_at: string;
   items_count?: number;
+  attachments_count?: number;
   customer?: CustomerSummary | null;
   items?: OrderItem[];
   status_histories?: OrderStatusHistory[];
   payments?: OrderPayment[];
+  attachments?: OrderAttachment[];
   invoice?: OrderInvoice | null;
   // The quotation this order was made from
   quotation?: { id: number; order_id: number; code: string } | null;
