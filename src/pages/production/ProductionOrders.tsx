@@ -22,7 +22,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { formatMoney, formatQty, selectClass, variantTitle } from "@/pages/catalogue/catalogue";
-import { formatDate } from "@/pages/orders/orders";
+import { DELIVERY_METHOD_PICKUP, dueLabel, formatDate } from "@/pages/orders/orders";
 import {
   PRODUCTION_DELETABLE_STATUSES,
   PRODUCTION_EDITABLE_STATUSES,
@@ -32,6 +32,7 @@ import {
   PRODUCTION_STATUS_COMPLETED,
   PRODUCTION_STATUS_STYLES,
   ProductionOrder,
+  isCollectionDue,
   stepSupplierNames,
 } from "./production";
 import ProductionDetailsDialog from "./ProductionDetailsDialog";
@@ -311,8 +312,18 @@ export default function ProductionOrders() {
               ) : (
                 productionOrders.map((productionOrder, index) => {
                   const variant = productionOrder.product_variant;
+                  const linkedOrder = productionOrder.order;
+                  // Still being made and the customer collects it (or it must be delivered) within 3 days
+                  const collectionDue = isCollectionDue(productionOrder);
                   return (
-                    <tr key={productionOrder.id} className="hover:bg-muted/30 transition-colors">
+                    <tr
+                      key={productionOrder.id}
+                      className={`transition-colors ${
+                        collectionDue
+                          ? "bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60"
+                          : "hover:bg-muted/30"
+                      }`}
+                    >
                       <td className="px-6 py-4 text-muted-foreground align-middle">
                         {(currentPage - 1) * perPage + index + 1}
                       </td>
@@ -367,6 +378,16 @@ export default function ProductionOrders() {
                           <>
                             <div className="font-mono">{productionOrder.order.code}</div>
                             <div className="text-xs text-muted-foreground">{productionOrder.order.customer?.name}</div>
+                            {linkedOrder?.delivery_date && (
+                              <div
+                                className={`text-xs ${collectionDue ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground"}`}
+                                title={linkedOrder.delivery_method === DELIVERY_METHOD_PICKUP ? "Collection date" : "Delivery date"}
+                              >
+                                {linkedOrder.delivery_method === DELIVERY_METHOD_PICKUP ? "Collect" : "Deliver"}{" "}
+                                {formatDate(linkedOrder.delivery_date)}
+                                {collectionDue && ` · ${dueLabel(linkedOrder.delivery_date)}`}
+                              </div>
+                            )}
                           </>
                         ) : (
                           <span className="text-muted-foreground">For stock</span>
