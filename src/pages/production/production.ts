@@ -5,6 +5,7 @@ import { ProductVariant } from "@/pages/catalogue/catalogue";
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import { CostType } from "@/pages/cost-types/costTypes";
 import { SupplierSummary } from "@/pages/purchases/purchases";
+import { COLLECTION_ALERT_DAYS, daysUntil } from "@/pages/orders/orders";
 
 export const PRODUCTION_MAX_ITEMS = 50;
 
@@ -97,8 +98,20 @@ export interface LinkedOrder {
   code: string;
   status: number;
   status_label?: string;
+  delivery_method?: number;
+  // When the customer collects it (store pickup) or it must be delivered
+  delivery_date?: string | null;
   customer?: { id: number; code: string; name: string } | null;
   deleted_at?: string | null;
+}
+
+// Whether a production order is still being made and its order is collected (or delivered) within
+// COLLECTION_ALERT_DAYS, or the date has passed
+export function isCollectionDue(productionOrder: { status: number; order?: LinkedOrder | null }): boolean {
+  const date = productionOrder.order?.delivery_date;
+  if (!date) return false;
+  if (![PRODUCTION_STATUS_DRAFT, PRODUCTION_STATUS_IN_PROGRESS].includes(productionOrder.status)) return false;
+  return daysUntil(date) <= COLLECTION_ALERT_DAYS;
 }
 
 export interface ProductionOrderItem {
