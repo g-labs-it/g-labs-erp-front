@@ -1,14 +1,12 @@
-import { useState } from "react";
+import { CSSProperties, KeyboardEvent, PointerEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation, Navigate, Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, LogIn, Loader2, FileText } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import "./login/lampLogin.css";
 
 /* ---------- validation schema ---------- */
 const schema = z.object({
@@ -17,7 +15,34 @@ const schema = z.object({
 });
 type FormData = z.infer<typeof schema>;
 
+const FONT_URL = "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap";
+const FIREFLY_COUNT = 18;
+// How far down the string must be pulled to switch the lamp
+const PULL_THRESHOLD = 30;
+
+const random = (min: number, max: number) => Math.random() * (max - min) + min;
+
+// Each firefly drifts between five random points of the screen
+function makeFireflies(): CSSProperties[] {
+  return Array.from({ length: FIREFLY_COUNT }, () => {
+    const size = random(3, 7);
+    const style: Record<string, string> = {
+      width: `${size}px`,
+      height: `${size}px`,
+      "--duration": `${random(35, 65)}s`,
+      "--delay": `${random(0, 3)}s`,
+    };
+    for (let n = 1; n <= 5; n++) {
+      style[`--x${n}`] = `${random(0, 100)}vw`;
+      style[`--y${n}`] = `${random(0, 100)}vh`;
+    }
+    return style as CSSProperties;
+  });
+}
+
 /* ---------- component ---------- */
+// The sign-in page: pull the lamp's string to switch it on and reveal the form. Adapted from
+// "Animated Lamp Login" by Sahriar Saif (MIT): https://github.com/SahriarSaif/Animated-Lamp-Login
 export default function Login() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
@@ -26,6 +51,13 @@ export default function Login() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isOn, setIsOn] = useState(false);
+  const [fireflies, setFireflies] = useState<CSSProperties[]>([]);
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const {
     register,
@@ -34,9 +66,65 @@ export default function Login() {
     formState: { errors },
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
+  // The Outfit font is only needed on this page
+  useEffect(() => {
+    if (document.querySelector(`link[href="${FONT_URL}"]`)) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = FONT_URL;
+    document.head.appendChild(link);
+  }, []);
+
+  // While the lamp is off the form is hidden, so it can't be tabbed into either (React 18 has no
+  // inert prop, so the attribute is set directly)
+  useEffect(() => {
+    formRef.current?.toggleAttribute("inert", !isOn);
+  }, [isOn]);
+
+  // Once the form is revealed, put the cursor in the email field
+  useEffect(() => {
+    if (!isOn) return;
+    const timer = window.setTimeout(() => emailRef.current?.focus(), 400);
+    return () => window.clearTimeout(timer);
+  }, [isOn]);
+
   if (isAuthenticated) return <Navigate to={from} replace />;
 
-  const current = { name: "Developed By", tagline: "G Labs IT Solutions", initials: "RS" };
+  const toggleLamp = () => {
+    const next = !isOn;
+    setIsOn(next);
+    setFireflies(next ? makeFireflies() : []);
+  };
+
+  const pointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    setDragging(true);
+    dragStart.current = { x: e.clientX, y: e.clientY };
+    setDrag({ x: 0, y: 0 });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const pointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    const x = Math.max(-35, Math.min(35, (e.clientX - dragStart.current.x) * 0.3));
+    const y = Math.min(180, Math.max(0, e.clientY - dragStart.current.y) * 0.6);
+    setDrag({ x, y });
+  };
+
+  const pointerUp = () => {
+    if (!dragging) return;
+    setDragging(false);
+    const pulled = drag.y > PULL_THRESHOLD;
+    setDrag({ x: 0, y: 0 });
+    if (pulled) toggleLamp();
+  };
+
+  // Keyboard users switch the lamp with Enter or Space on the string handle
+  const handleKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggleLamp();
+    }
+  };
 
   async function onSubmit(data: FormData) {
     setLoading(true);
@@ -44,7 +132,11 @@ export default function Login() {
       await login(data.email, data.password);
       toast.success(`Welcome back! You are now signed in.`);
       navigate(from, { replace: true });
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as {
+        message?: string;
+        response?: { status?: number; data?: { message?: string; errors?: string | Record<string, string | string[]> } };
+      };
       const response = err.response;
       const status = response?.status;
       const responseData = response?.data;
@@ -53,18 +145,16 @@ export default function Login() {
       if (status && status !== 200) {
         toast.warning(msg);
         if (responseData?.errors) {
-          if (typeof responseData.errors === 'string') {
+          if (typeof responseData.errors === "string") {
             setError("root.serverError", {
               type: "server",
               message: responseData.errors,
             });
-          } else if (typeof responseData.errors === 'object') {
-            Object.keys(responseData.errors).forEach((key) => {
+          } else if (typeof responseData.errors === "object") {
+            Object.entries(responseData.errors).forEach(([key, value]) => {
               setError(key as keyof FormData, {
                 type: "server",
-                message: Array.isArray(responseData.errors[key])
-                  ? responseData.errors[key][0]
-                  : responseData.errors[key],
+                message: Array.isArray(value) ? value[0] : value,
               });
             });
           }
@@ -77,151 +167,132 @@ export default function Login() {
     }
   }
 
-  return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background">
-      {/* Decorative gradient blobs */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-40 -left-40 h-[600px] w-[600px] rounded-full opacity-20 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(circle, hsl(var(--primary)) 0%, transparent 70%)",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-40 -right-40 h-[500px] w-[500px] rounded-full opacity-10 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(circle, hsl(var(--primary-glow)) 0%, transparent 70%)",
-        }}
-      />
+  const { ref: emailFieldRef, ...emailField } = register("email");
 
-      {/* Card */}
-      <div className="relative z-10 w-full max-w-md px-4">
-        <div className="rounded-2xl border border-border bg-card/80 p-8 shadow-[0_20px_60px_-15px_hsl(var(--primary)/0.2)] backdrop-blur-sm">
-          {/* Logo / Brand */}
-          <div className="mb-8 flex flex-col items-center gap-3">
-            <div
-              className="flex h-14 w-14 items-center justify-center rounded-2xl text-primary-foreground shadow-[var(--shadow-elegant)]"
-              style={{ background: "var(--gradient-primary)" }}
-            >
-              <FileText className="h-7 w-7" />
-            </div>
-            <div className="text-center">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Welcome to {current.tagline}
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Sign in to your account to continue
-              </p>
-            </div>
+  return (
+    <main className={`lamp-login room ${isOn ? "on" : ""}`}>
+      <div className="room-light" />
+      <div className="fireflies">
+        {fireflies.map((style, index) => (
+          <span key={index} className="firefly" style={style} />
+        ))}
+      </div>
+
+      <section className="lamp-side">
+        <div className="prompt" aria-hidden="true">
+          Pull the string
+          <i />
+        </div>
+
+        <div className="lamp-container">
+          <div className="lamp-glow" />
+          <div className="lamp-head" />
+          <div className="light-beam" />
+          <div className="lamp-stem" />
+          <div className="lamp-base" />
+          <div className="desk-surface" />
+
+          <svg className="string-svg" aria-hidden="true">
+            <path d={`M 0 0 L ${drag.x} ${80 + drag.y}`} />
+          </svg>
+
+          <div
+            className={`string-handle ${dragging ? "dragging" : ""}`}
+            style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}
+            role="button"
+            tabIndex={0}
+            aria-label={isOn ? "Pull the lamp string to switch it off" : "Pull the lamp string to switch it on and sign in"}
+            aria-pressed={isOn}
+            onPointerDown={pointerDown}
+            onPointerMove={pointerMove}
+            onPointerUp={pointerUp}
+            onPointerCancel={pointerUp}
+            onKeyDown={handleKey}
+          />
+        </div>
+      </section>
+
+      <section className="login-side">
+        <form
+          className="glass login-card"
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          aria-hidden={!isOn}
+          ref={formRef}
+        >
+          <div className="glass-line" />
+
+          <div className="login-heading">
+            <h2>Welcome Back</h2>
+            <p>Enter your details to access your account</p>
           </div>
 
-          {/* Form */}
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="space-y-5"
-            noValidate
-          >
-            {/* Email */}
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email address</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                aria-invalid={!!errors.email}
-                className="h-11 transition-shadow focus:shadow-[0_0_0_3px_hsl(var(--ring)/0.15)]"
-                {...register("email")}
-              />
-              {errors.email && (
-                <p className="text-xs text-destructive">
-                  {errors.email.message}
-                </p>
-              )}
+          <div className="inputs">
+            <div>
+              <label className="input-wrap">
+                <span className="input-icon mail-icon" aria-hidden="true" />
+                <input
+                  type="email"
+                  placeholder="Email Address"
+                  autoComplete="email"
+                  aria-label="Email address"
+                  aria-invalid={!!errors.email}
+                  {...emailField}
+                  ref={(element) => {
+                    emailFieldRef(element);
+                    emailRef.current = element;
+                  }}
+                />
+              </label>
+              {errors.email && <p className="field-error">{errors.email.message}</p>}
             </div>
 
-            {/* Password */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline" tabIndex={-1}>
-                  Forgot password?
-                </Link>
-              </div>
-              <div className="relative">
-                <Input
-                  id="password"
+            <div>
+              <label className="input-wrap">
+                <span className="input-icon lock-icon" aria-hidden="true" />
+                <input
                   type={showPassword ? "text" : "password"}
+                  placeholder="Password"
                   autoComplete="current-password"
-                  placeholder="••••••••"
+                  aria-label="Password"
                   aria-invalid={!!errors.password}
-                  className="h-11 pr-11 transition-shadow focus:shadow-[0_0_0_3px_hsl(var(--ring)/0.15)]"
+                  className="has-toggle"
                   {...register("password")}
                 />
                 <button
                   type="button"
-                  tabIndex={-1}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+                  className="password-toggle"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
-              </div>
-              {errors.password && (
-                <p className="text-xs text-destructive">
-                  {errors.password.message}
-                </p>
-              )}
+              </label>
+              {errors.password && <p className="field-error">{errors.password.message}</p>}
             </div>
+          </div>
 
-            {/* Submit */}
-            {errors.root?.serverError && (
-              <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md border border-destructive/20 text-center">
-                {errors.root.serverError.message}
-              </div>
+          <Link to="/forgot-password" className="forgot-link">
+            Forgot password?
+          </Link>
+
+          {errors.root?.serverError && <div className="server-error">{errors.root.serverError.message}</div>}
+
+          <button className="sign-in" type="submit" disabled={loading}>
+            {loading ? (
+              <span className="sign-in-content">
+                <Loader2 size={18} className="animate-spin" /> Signing in…
+              </span>
+            ) : (
+              "Sign In"
             )}
-            <Button
-              id="login-submit"
-              type="submit"
-              disabled={loading}
-              className="h-11 w-full text-base shadow-[var(--shadow-elegant)] transition-all hover:scale-[1.01] active:scale-[0.99]"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Signing in…
-                </>
-              ) : (
-                <>
-                  <LogIn className="mr-2 h-4 w-4" />
-                  Sign in
-                </>
-              )}
-            </Button>
-          </form>
+          </button>
 
-          {/* Divider hint */}
-          <p className="mt-6 text-center text-xs text-muted-foreground">
-            Don't have an account?{" "}
-            <span className="text-primary">
-              Contact your administrator
-            </span>
+          <p className="login-footer">
+            &copy; {new Date().getFullYear()} Developed By <b>G Labs IT Solutions</b>
           </p>
-        </div>
-
-        {/* Footer branding */}
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          &copy; {new Date().getFullYear()} {current.name} {current.tagline}
-        </p>
-      </div>
-    </div>
+        </form>
+      </section>
+    </main>
   );
 }
