@@ -162,7 +162,7 @@ export default function SupplierBills() {
     try {
       setDeleting(true);
       await api.delete(`/supplier-bills/${billToDelete.id}`);
-      toast.success(`Bill ${billToDelete.code} deleted`);
+      toast.success("Bill deleted successfully");
       setBillToDelete(null);
       refetch();
     } catch (err) {
@@ -343,15 +343,33 @@ export default function SupplierBills() {
                       </td>
                       <td className="px-6 py-4 text-right align-middle">
                         <div className="flex items-center justify-end gap-2">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="View" onClick={() => setViewingId(bill.id)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground border border-border rounded-lg transition-colors"
+                            onClick={() => setViewingId(bill.id)}
+                            title="View Bill"
+                          >
                             <Eye className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Print / PDF" onClick={() => printBill(bill)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-border hover:border-blue-200 dark:hover:border-blue-800 rounded-lg transition-colors"
+                            onClick={() => printBill(bill)}
+                            title="Print Bill"
+                          >
                             <Printer className="h-4 w-4" />
                           </Button>
                           {cancelled && (
                             <PermissionGuard requires="delete supplier bill">
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600" title="Delete" onClick={() => setBillToDelete(bill)}>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 border border-border hover:border-red-200 dark:hover:border-red-800 rounded-lg transition-colors"
+                                onClick={() => setBillToDelete(bill)}
+                                title="Delete Bill"
+                              >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </PermissionGuard>
@@ -431,7 +449,7 @@ export default function SupplierBills() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Bill</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete cancelled bill <strong>{billToDelete?.code}</strong>? This can't be undone.
+              Are you sure you want to delete cancelled bill <strong>{billToDelete?.code}</strong>? This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
