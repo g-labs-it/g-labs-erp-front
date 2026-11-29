@@ -434,7 +434,7 @@
   .lamp-login .login-card { padding: 30px; gap: 16px; }
   }
 
-/* Giftery additions: field errors, password toggle, links and keyboard focus, in the same style */
+/* G Labs ERP additions: field errors, password toggle, links and keyboard focus, in the same style */
 /* The hint sits in the lamp column, centred over the lamp at any width */
 .lamp-login .lamp-side .prompt { left: 50%; }
 

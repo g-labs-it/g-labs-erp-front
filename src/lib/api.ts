@@ -11,7 +11,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('giftery_access_token');
+    const token = localStorage.getItem('g_labs_erp_access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -25,8 +25,8 @@ api.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       // Clear auth tokens
-      localStorage.removeItem('giftery_access_token');
-      localStorage.removeItem('giftery_user');
+      localStorage.removeItem('g_labs_erp_access_token');
+      localStorage.removeItem('g_labs_erp_user');
       
       // Redirect to login only if we aren't already there
       if (window.location.pathname !== '/login') {

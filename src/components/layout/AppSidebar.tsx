@@ -150,7 +150,7 @@ export function AppSidebar({ isMobile = false }: { isMobile?: boolean }) {
         </div>
         {!isCollapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-white tracking-wide">GIFTERY ERP</p>
+            <p className="truncate text-sm font-bold text-white tracking-wide">G LABS ERP</p>
             <p className="truncate text-[10px] text-slate-400 uppercase tracking-widest">Business Management</p>
           </div>
         )}
