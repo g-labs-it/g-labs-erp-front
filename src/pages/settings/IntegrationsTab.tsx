@@ -77,7 +77,7 @@ const PROVIDERS: Provider[] = [
       { name: "username", label: "Username" },
       { name: "password", label: "Password" },
     ],
-    settings: [{ name: "sender_mask", label: "Sender Name (Mask)", placeholder: "GIFTERY" }],
+    settings: [{ name: "sender_mask", label: "Sender Name (Mask)", placeholder: "MYSHOP" }],
   },
   {
     key: "WHATSAPP_CLOUD",
@@ -117,7 +117,7 @@ const PROVIDERS: Provider[] = [
       },
       { name: "username", label: "Username", placeholder: "shop@example.com" },
       { name: "from_address", label: "From Email", type: "email", placeholder: "shop@example.com", required: true },
-      { name: "from_name", label: "From Name", placeholder: "Giftery" },
+      { name: "from_name", label: "From Name", placeholder: "My Shop" },
     ],
   },
 ];

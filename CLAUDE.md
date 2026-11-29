@@ -17,7 +17,7 @@ npm run test:watch          # vitest watch mode
 npx vitest run src/path/to/file.test.ts   # single test file
 ```
 
-`VITE_API_URL` (`.env`) points at the backend API root: `http://localhost:8032/api/v1` (the `giftery-erp-back` Sail stack, see its `CLAUDE.md`). If unset, `src/lib/api.ts` falls back to the same `http://localhost:8032/api/v1`.
+`VITE_API_URL` (`.env`) points at the backend API root: `http://localhost:8032/api/v1` (the `g-labs-erp-back` Sail stack, see its `CLAUDE.md`). If unset, `src/lib/api.ts` falls back to the same `http://localhost:8032/api/v1`.
 
 Deployed on Vercel; `vercel.json` rewrites every path to `index.html` for client-side routing.
 
@@ -42,7 +42,7 @@ Add a new route by importing the page component in `App.tsx` and adding a `<Rout
 
 ### Auth state
 
-`AuthContext` (`src/context/AuthContext.tsx`) is the single source of truth. On login it POSTs `/auth/login`, reads `data.data.token` / `data.data.user` from the backend response envelope, then stores the bearer token under `localStorage["giftery_access_token"]` and the user payload under `localStorage["giftery_user"]`. If no stored user exists, it falls back to a local `parseJwt()` that base64-decodes the token — **no signature verification happens client-side** (and Sanctum tokens aren't JWTs anyway); the trust boundary is the backend, this is display-only. `useAuth()` exposes `{ token, user, login, logout, updateUser, isAuthenticated }`.
+`AuthContext` (`src/context/AuthContext.tsx`) is the single source of truth. On login it POSTs `/auth/login`, reads `data.data.token` / `data.data.user` from the backend response envelope, then stores the bearer token under `localStorage["g_labs_erp_access_token"]` and the user payload under `localStorage["g_labs_erp_user"]`. If no stored user exists, it falls back to a local `parseJwt()` that base64-decodes the token — **no signature verification happens client-side** (and Sanctum tokens aren't JWTs anyway); the trust boundary is the backend, this is display-only. `useAuth()` exposes `{ token, user, login, logout, updateUser, isAuthenticated }`.
 
 `AuthUser` shape (must match what `AuthService::login` attaches to the user on the backend):
 
@@ -70,7 +70,7 @@ Permission strings must exactly match the `"<action> <entity words>"` strings de
 
 `src/lib/api.ts` exports a single configured `axios` instance — always import and use this, never call `axios` directly, so token attachment and 401 handling stay consistent:
 
-- Request interceptor: attaches `Authorization: Bearer <token>` from `localStorage["giftery_access_token"]`.
+- Request interceptor: attaches `Authorization: Bearer <token>` from `localStorage["g_labs_erp_access_token"]`.
 - Response interceptor: on a `401`, clears both `localStorage` keys and hard-redirects to `/login` (unless already there).
 
 Backend responses are wrapped as `{ status, message, data, timestamp }`; validation failures are 422 with `{ status: "failed", errors: { field: [...] } }`. List endpoints return a plain array when `per_page` is omitted and a Laravel paginator (`data.data`, `data.total`, …) when it's sent.
