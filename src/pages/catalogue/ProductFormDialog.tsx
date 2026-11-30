@@ -66,7 +66,7 @@ const emptyForm: ProductForm = {
   name: "",
   is_purchasable: true,
   is_manufacturable: false,
-  unit: "pcs",
+  unit: "",
   product_category_id: "",
   description: "",
   remarks: "",
@@ -273,6 +273,7 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
   const validate = () => {
     const result: Record<string, string> = {};
     if (!form.name.trim()) result.name = "Name is required";
+    if (!form.unit) result.unit = "Select a unit";
     if (!form.is_purchasable && !form.is_manufacturable) result.is_purchasable = "Tick Purchased, Manufactured or both";
 
     const names = options.map((o) => o.name.trim().toLowerCase());
@@ -436,6 +437,7 @@ export default function ProductFormDialog({ open, onOpenChange, productId, categ
                   onChange={(e) => setForm({ ...form, unit: e.target.value })}
                   className={`${selectClass} ${errors.unit ? "border-red-500" : "border-input"}`}
                 >
+                  <option value="" disabled>Select unit</option>
                   {UNITS.map((unit) => (
                     <option key={unit} value={unit}>{unit}</option>
                   ))}
