@@ -138,6 +138,9 @@ export interface ProductionOrderCost {
   description: string | null;
   // Per unit for a cost line, null for an extra cost
   unit_amount: string | null;
+  // Units a per-unit line covers: the batch, or part of it when the step is split between
+  // suppliers; null for per-batch and salary lines
+  quantity: string | null;
   // For the whole batch, as planned
   amount: string;
   // A production step done by a supplier; null when done in-house

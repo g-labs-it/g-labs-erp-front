@@ -406,6 +406,10 @@ export default function ProductionDetailsDialog({ open, onOpenChange, production
                   )}
                   {costs.map((cost) => {
                     const doneBySupplier = Boolean(cost.supplier_id && cost.done_date);
+                    // What the amount is for: a supplier's done step is what they did, otherwise the
+                    // units the line covers (part of the batch when the step is split)
+                    const lineUnits = cost.quantity !== null ? Number(cost.quantity) : quantity;
+                    const units = doneBySupplier && cost.done_quantity !== null ? cost.done_quantity : lineUnits;
                     return (
                       <div key={cost.id} className="flex justify-between gap-2">
                         <span className="text-muted-foreground">
@@ -413,8 +417,9 @@ export default function ProductionDetailsDialog({ open, onOpenChange, production
                           {cost.type === CHARGE_SALARY
                             ? " (salary)"
                             : cost.type === PRODUCTION_COST_PER_UNIT
-                              ? ` (${formatMoney(cost.unit_amount)} × ${formatQty(doneBySupplier && cost.done_quantity !== null ? cost.done_quantity : quantity)})`
-                              : cost.description ? ` (${cost.description})` : " (batch)"}
+                              ? ` (${formatMoney(cost.unit_amount)} × ${formatQty(units)})`
+                              : cost.description ? ` (${cost.description})`
+                                : cost.quantity !== null ? ` (batch · ${formatQty(cost.quantity)})` : " (batch)"}
                           {cost.supplier && <span className="text-purple-600 dark:text-purple-400"> · {cost.supplier.name}</span>}
                         </span>
                         <span className="whitespace-nowrap">{formatMoney(currentCostAmount(cost))}</span>

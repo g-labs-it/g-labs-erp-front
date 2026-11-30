@@ -90,6 +90,9 @@ export default function ProductionSteps({ productionOrder, canViewCost, onChange
                 <tr key={step.id}>
                   <td className="px-4 py-2">
                     <div className="font-medium">{step.cost_type?.name ?? "Step"}</div>
+                    {step.quantity !== null && Number(step.quantity) !== Number(productionOrder.quantity) && (
+                      <div className="text-xs text-muted-foreground">{formatQty(step.quantity)} of {formatQty(productionOrder.quantity)} {unit}</div>
+                    )}
                     {step.description && <div className="text-xs text-muted-foreground">{step.description}</div>}
                   </td>
                   <td className="px-4 py-2">
@@ -226,7 +229,8 @@ function StepDoneDialog({ step, productionOrder, onOpenChange, onSaved }: StepDo
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const batch = Number(productionOrder.quantity);
+  // A split line covers part of the batch; done can't be more than that part
+  const batch = step?.quantity !== null && step?.quantity !== undefined ? Number(step.quantity) : Number(productionOrder.quantity);
   const perUnit = step?.type === PRODUCTION_COST_PER_UNIT;
   const unit = productionOrder.product_variant?.product?.unit ?? "";
   const bySupplier = Boolean(step?.supplier_id);
