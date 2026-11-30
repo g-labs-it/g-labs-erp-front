@@ -139,7 +139,7 @@ Order artworks: `PendingArtworks` (in `orders/OrderAttachments.tsx`) collects fi
 
 ### Raw materials (`src/pages/raw-materials/`)
 
-A separate module from products. `RawMaterials.tsx` (`/raw-materials`, `view raw material`, its own sidebar entry) lists them with search and a low-stock filter (`is_low_stock` rows are red with a warning icon), adds and edits them in a dialog (opening stock only when adding), updates stock (Stock In or Adjustment, `create raw material movement`) and shows the stock history, like the Stock page does for variants. Types and movement constants are in `rawMaterials.ts` and must match `RawMaterialMovementConstant` on the backend.
+A separate module from products. `RawMaterials.tsx` (`/raw-materials`, `view raw material`, its own sidebar entry) lists them with search and a low-stock filter (`is_low_stock` rows are red with a warning icon), adds and edits them in a dialog (opening stock only when adding; unit starts unselected; category is a select of active categories, plus the material's own if inactive), manages categories with the Categories button (`RawMaterialCategoriesDialog.tsx`, add / rename / active toggle / delete, with a count of raw materials in each; `useRawMaterialCategories` in `rawMaterials.ts`), updates stock (Stock In or Adjustment, `create raw material movement`) and shows the stock history, like the Stock page does for variants. Types and movement constants are in `rawMaterials.ts` and must match `RawMaterialMovementConstant` on the backend.
 
 ### Supplier bills (`src/pages/supplier-bills/`)
 

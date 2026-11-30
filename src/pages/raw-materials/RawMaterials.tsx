@@ -21,7 +21,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, History, ArrowUpDown, AlertTriangle } from "lucide-react";
+import { Search, Plus, Loader2, Pencil, Trash2, X, Building2, History, ArrowUpDown, AlertTriangle, Tags } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import api from "@/lib/api";
@@ -35,12 +35,14 @@ import {
   RAW_MATERIAL_MOVEMENT_STOCK_IN,
   RawMaterial,
   RawMaterialMovement,
+  useRawMaterialCategories,
 } from "./rawMaterials";
+import RawMaterialCategoriesDialog from "./RawMaterialCategoriesDialog";
 
 interface RawMaterialForm {
   id: number | null;
   name: string;
-  category: string;
+  categoryId: string;
   unit: string;
   reorder_level: string;
   opening_stock: string;
@@ -52,8 +54,8 @@ interface RawMaterialForm {
 const emptyForm: RawMaterialForm = {
   id: null,
   name: "",
-  category: "",
-  unit: "pcs",
+  categoryId: "",
+  unit: "",
   reorder_level: "",
   opening_stock: "",
   opening_cost: "",
@@ -82,6 +84,9 @@ export default function RawMaterials() {
   const tenantId = getEffectiveTenantId(authUser);
   // Costs are purchase information, so only those who can see purchases see them
   const canViewCost = usePermission("view purchase");
+  const canViewCategories = usePermission("view raw material category");
+  const { categories, reload: reloadCategories } = useRawMaterialCategories(Boolean(tenantId) && canViewCategories);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]);
   const [loading, setLoading] = useState(true);
@@ -190,11 +195,16 @@ export default function RawMaterials() {
     setIsFormOpen(true);
   };
 
+  // Active categories, plus the one this raw material already has if it has since been deactivated
+  const categoryOptions = categories.filter(
+    (category) => (category.is_active && !category.deleted_at) || String(category.id) === form.categoryId,
+  );
+
   const openEdit = (rawMaterial: RawMaterial) => {
     setForm({
       id: rawMaterial.id,
       name: rawMaterial.name,
-      category: rawMaterial.category || "",
+      categoryId: rawMaterial.raw_material_category_id ? String(rawMaterial.raw_material_category_id) : "",
       unit: rawMaterial.unit,
       reorder_level: rawMaterial.reorder_level !== null ? String(Number(rawMaterial.reorder_level)) : "",
       opening_stock: "",
@@ -209,6 +219,7 @@ export default function RawMaterials() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: Record<string, string> = {};
+    if (!form.unit) errors.unit = "Select a unit";
     if (!form.name.trim()) errors.name = "Name is required";
     if (form.reorder_level !== "" && Number(form.reorder_level) < 0) errors.reorder_level = "Can't be negative";
     if (form.opening_stock !== "" && Number(form.opening_stock) < 0) errors.opening_stock = "Can't be negative";
@@ -218,7 +229,7 @@ export default function RawMaterials() {
 
     const payload = {
       name: form.name.trim(),
-      category: form.category.trim() || null,
+      raw_material_category_id: form.categoryId ? Number(form.categoryId) : null,
       unit: form.unit,
       reorder_level: form.reorder_level === "" ? null : Number(form.reorder_level),
       ...(form.id ? {} : {
@@ -341,11 +352,18 @@ export default function RawMaterials() {
         <p className="text-sm text-muted-foreground">The materials you buy to make products, and how much you have.</p>
       </div>
       {tenantId && (
-        <PermissionGuard requires="create raw material">
-          <Button onClick={openAdd} className="shadow-[var(--shadow-elegant)]">
-            <Plus className="mr-1.5 h-4 w-4" /> Add Raw Material
-          </Button>
-        </PermissionGuard>
+        <div className="flex flex-wrap gap-2">
+          <PermissionGuard requires="view raw material category">
+            <Button variant="outline" onClick={() => setCategoriesOpen(true)}>
+              <Tags className="mr-1.5 h-4 w-4" /> Categories
+            </Button>
+          </PermissionGuard>
+          <PermissionGuard requires="create raw material">
+            <Button onClick={openAdd} className="shadow-[var(--shadow-elegant)]">
+              <Plus className="mr-1.5 h-4 w-4" /> Add Raw Material
+            </Button>
+          </PermissionGuard>
+        </div>
       )}
     </div>
   );
@@ -438,8 +456,8 @@ export default function RawMaterials() {
                     </td>
                     <td className="px-6 py-4 align-middle">
                       <div className="font-medium">{rawMaterial.name}</div>
-                      {rawMaterial.category && (
-                        <div className="text-xs text-muted-foreground">{rawMaterial.category}</div>
+                      {rawMaterial.raw_material_category && (
+                        <div className="text-xs text-muted-foreground">{rawMaterial.raw_material_category.name}</div>
                       )}
                     </td>
                     <td className={`px-6 py-4 align-middle text-right whitespace-nowrap font-medium ${
@@ -606,14 +624,25 @@ export default function RawMaterials() {
 
               <div className="space-y-2">
                 <Label htmlFor="rm-category">Category</Label>
-                <Input
+                <select
                   id="rm-category"
-                  placeholder="e.g. Packaging"
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className={errorClass(formErrors, "category")}
-                />
-                {formErrors.category && <p className="text-xs text-destructive">{formErrors.category}</p>}
+                  value={form.categoryId}
+                  onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                  className={`${selectClass} ${formErrors.raw_material_category_id ? "border-red-500" : "border-input"}`}
+                >
+                  <option value="">No category</option>
+                  {categoryOptions.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}{!category.is_active ? " (inactive)" : ""}
+                    </option>
+                  ))}
+                </select>
+                {formErrors.raw_material_category_id && (
+                  <p className="text-xs text-destructive">{formErrors.raw_material_category_id}</p>
+                )}
+                {canViewCategories && categories.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Add categories with the Categories button.</p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -624,6 +653,7 @@ export default function RawMaterials() {
                   onChange={(e) => setForm({ ...form, unit: e.target.value })}
                   className={`${selectClass} ${formErrors.unit ? "border-red-500" : "border-input"}`}
                 >
+                  <option value="" disabled>Select unit</option>
                   {UNITS.map((unit) => (
                     <option key={unit} value={unit}>{unit}</option>
                   ))}
@@ -665,7 +695,7 @@ export default function RawMaterials() {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="rm-opening">Opening Stock ({form.unit})</Label>
+                  <Label htmlFor="rm-opening">Opening Stock{form.unit && ` (${form.unit})`}</Label>
                   <Input
                     id="rm-opening"
                     type="number"
@@ -953,6 +983,15 @@ export default function RawMaterials() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <RawMaterialCategoriesDialog
+        open={categoriesOpen}
+        onOpenChange={setCategoriesOpen}
+        onChanged={() => {
+          reloadCategories();
+          refetch();
+        }}
+      />
     </div>
   );
 }
