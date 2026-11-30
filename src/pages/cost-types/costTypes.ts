@@ -23,6 +23,9 @@ export interface CostLineRow {
   supplier_id?: number | null;
   // Charged per unit (times the quantity) or once for the batch; per unit when not set
   type?: number;
+  // Production only: how many units a per-unit line covers when the step is split between suppliers
+  // (150 to one, 150 to another); empty means the whole batch
+  quantity?: string;
 }
 
 // How a step is charged (ProductionOrderConstant::COST_PER_UNIT / COST_EXTRA / COST_SALARY): per
@@ -38,12 +41,16 @@ export const CHARGE_TYPES: Record<number, string> = {
   [CHARGE_SALARY]: "Salary",
 };
 
-// A row's amount for the batch: per unit times the quantity, a batch amount as it is, a salaried
-// step nothing
-export const lineTotal = (row: Pick<CostLineRow, "amount" | "type">, quantity: number) => {
+// The units a per-unit row covers: its own quantity when the step is split, otherwise the batch
+export const lineUnits = (row: Pick<CostLineRow, "quantity">, batchQuantity: number) =>
+  row.quantity !== undefined && row.quantity !== "" ? Number(row.quantity) || 0 : batchQuantity;
+
+// A row's amount for the batch: per unit times the units it covers, a batch amount as it is, a
+// salaried step nothing
+export const lineTotal = (row: Pick<CostLineRow, "amount" | "type" | "quantity">, quantity: number) => {
   const type = row.type ?? CHARGE_PER_UNIT;
   if (type === CHARGE_SALARY) return 0;
-  return (Number(row.amount) || 0) * (type === CHARGE_PER_BATCH ? 1 : quantity);
+  return (Number(row.amount) || 0) * (type === CHARGE_PER_BATCH ? 1 : lineUnits(row, quantity));
 };
 
 // A one-off cost of a production order besides its steps (transport to a supplier, a courier)

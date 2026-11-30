@@ -31,6 +31,7 @@ import {
 } from "@/pages/cost-types/costTypes";
 import {
   LinkedOrder,
+  PRODUCTION_COST_EXTRA,
   PRODUCTION_COST_PER_UNIT,
   PRODUCTION_MAX_ITEMS,
   PRODUCTION_STATUS_COMPLETED,
@@ -163,6 +164,11 @@ export default function ProductionForm() {
           amount: String(Number((cost.type === PRODUCTION_COST_PER_UNIT ? cost.unit_amount : cost.amount) ?? 0)),
           supplier_id: cost.supplier_id,
           type: cost.type,
+          // A per-unit line covering the whole batch stays empty, so it follows the quantity; a per-batch
+          // line keeps the units it was given
+          quantity: cost.quantity === null ? ""
+            : cost.type === PRODUCTION_COST_PER_UNIT && Number(cost.quantity) === batch ? ""
+            : String(Number(cost.quantity)),
         });
         // Keep a supplier on the draft listed even if it was since deactivated
         const onDraft = (productionOrder.costs || [])
@@ -361,6 +367,10 @@ export default function ProductionForm() {
         supplier_id: row.supplier_id ?? null,
         description: row.description.trim() || null,
         amount: Number(row.amount),
+        // Per unit: empty is the whole batch. Per batch: the units it covers when part of a split step
+        quantity: [PRODUCTION_COST_PER_UNIT, PRODUCTION_COST_EXTRA].includes(row.type ?? PRODUCTION_COST_PER_UNIT) && row.quantity
+          ? Number(row.quantity)
+          : null,
       })),
       production_extras: extraRows.map((row) => ({ description: row.description.trim(), amount: Number(row.amount) })),
     };
@@ -654,7 +664,8 @@ export default function ProductionForm() {
                       <Label>Production Steps</Label>
                       <p className="text-xs text-muted-foreground">
                         From the recipe; change them for this batch. Charged per unit (times the quantity), per batch, or
-                        Salary for salaried in-house staff (no cost). Give a step to a supplier under "Done by".
+                        Salary for salaried in-house staff (no cost). Give a step to a supplier under "Done by", or split it
+                        between suppliers with the split button (e.g. 150 each) and give each line its own rate.
                       </p>
                     </div>
                     <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setCostTypesOpen(true)}>
@@ -673,6 +684,7 @@ export default function ProductionForm() {
                     amountLabel="AMOUNT"
                     withChargeType
                     multiplier={batch}
+                    withSplit
                     withDescription
                     suppliers={stepSuppliers}
                     maxRows={MAX_PRODUCTION_COSTS}
