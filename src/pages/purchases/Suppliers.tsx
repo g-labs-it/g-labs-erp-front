@@ -71,7 +71,7 @@ interface SupplierForm {
 const emptyForm: SupplierForm = {
   id: null,
   name: "",
-  type: String(SUPPLIER_TYPE_RAW_MATERIAL),
+  type: "",
   contact_person: "",
   phone: "",
   phone_other: "",
@@ -185,6 +185,7 @@ export default function Suppliers() {
     const phone = normalizePhone(form.phone);
     const phoneOther = normalizePhone(form.phone_other);
     if (!form.name.trim()) errors.name = "Name is required";
+    if (!form.type) errors.type = "Select a supplier type";
     if (phone && !/^0\d{9}$/.test(phone)) {
       errors.phone = "Enter a valid 10-digit phone number (e.g. 0771234567)";
     }
@@ -299,6 +300,7 @@ export default function Suppliers() {
           onChange={(e) => setForm({ ...form, type: e.target.value })}
           className={`${selectClass} ${errors.type ? "border-red-500 focus:ring-red-500" : "border-input"}`}
         >
+          <option value="" disabled>Select supplier type</option>
           {Object.entries(SUPPLIER_TYPES).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}

@@ -102,7 +102,7 @@ export default function PurchaseForm() {
   // The status a new purchase is being saved as, while the request runs
   const [savingAs, setSavingAs] = useState<number | null>(null);
   const [itemPickMode, setItemPickMode] = useState<ItemPickMode>(savedItemPickMode);
-  const [itemKind, setItemKind] = useState<ItemKind>("product");
+  const [itemKind, setItemKind] = useState<ItemKind>("raw");
   // Scanned invoices: picked files are uploaded once a new purchase is saved; an edited purchase
   // manages its saved files directly
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
