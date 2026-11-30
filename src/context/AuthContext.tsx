@@ -56,8 +56,8 @@ function parseJwt(token: string): AuthUser | null {
   }
 }
 
-const TOKEN_KEY = "giftery_access_token";
-const USER_KEY = "giftery_user";
+const TOKEN_KEY = "g_labs_erp_access_token";
+const USER_KEY = "g_labs_erp_user";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(() => {
