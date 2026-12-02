@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
-import { formatMoney, selectClass } from "@/pages/catalogue/catalogue";
+import { AlertTriangle, ChevronDown, ChevronUp, Plus, Split, Trash2 } from "lucide-react";
+import { formatMoney, formatQty, selectClass } from "@/pages/catalogue/catalogue";
 import {
+  CHARGE_PER_BATCH,
   CHARGE_PER_UNIT,
   CHARGE_SALARY,
   CHARGE_TYPES,
@@ -10,6 +11,7 @@ import {
   CostType,
   StepSupplier,
   lineTotal,
+  lineUnits,
   newCostLineKey,
 } from "./costTypes";
 
@@ -35,13 +37,21 @@ interface Props {
   readOnly?: boolean;
   // A "Done by" column where a step can be given to a supplier (none: in-house)
   suppliers?: StepSupplier[];
+  // What "Done by" shows when no supplier is picked: In-house on a production order; a recipe only
+  // suggests, so it leaves the choice to the production order
+  noSupplierLabel?: string;
+  // Production: a QTY column and a Split button, so a per-unit step can be shared between suppliers
+  // (or a supplier and in-house) at their own rates; needs `multiplier` (the batch quantity)
+  withSplit?: boolean;
 }
 
 // Editable table of cost lines (cost type + amount, optionally a description)
 export default function CostLinesEditor({
   rows, onChange, costTypes, errors, errorPrefix, errorOffset = 0, amountLabel, multiplier, withChargeType,
-  withDescription, uniqueTypes, maxRows, addLabel, emptyText, readOnly, suppliers,
+  withDescription, uniqueTypes, maxRows, addLabel, emptyText, readOnly, suppliers, noSupplierLabel = "In-house", withSplit,
 }: Props) {
+  const batch = multiplier ?? 0;
+  const splitting = Boolean(withSplit) && multiplier !== undefined;
   // Inactive suppliers stay listed when a row already uses them
   const supplierOptions = (row: CostLineRow) =>
     (suppliers || []).filter((supplier) => supplier.is_active !== 0 || supplier.id === row.supplier_id);
@@ -75,6 +85,38 @@ export default function CostLinesEditor({
 
   const err = (index: number, field: string) => errors[`${errorPrefix}.${index + errorOffset}.${field}`];
 
+  const isPerUnit = (row: CostLineRow) => chargeOf(row) === CHARGE_PER_UNIT;
+  // A per-batch line given a quantity is part of a split step (150 for one amount); without one it's
+  // a setup charge and doesn't count towards the units
+  const hasBatchUnits = (row: CostLineRow) => chargeOf(row) === CHARGE_PER_BATCH && !!row.quantity;
+  const countsUnits = (row: CostLineRow) => isPerUnit(row) || hasBatchUnits(row);
+
+  // Splits a per-unit line in two: this one keeps half (rounded up), a copy below takes the rest for
+  // another supplier (in-house to start) at the same rate, ready to change
+  const split = (index: number) => {
+    const row = rows[index];
+    const units = lineUnits(row, batch);
+    const first = Math.ceil(units / 2);
+    const rest = Math.round((units - first) * 1000) / 1000;
+    if (rest <= 0) return;
+    const copy: CostLineRow = { ...row, key: newCostLineKey(), supplier_id: null, description: "", quantity: String(rest) };
+    const next = rows.map((r, i) => (i === index ? { ...r, quantity: String(first) } : r));
+    next.splice(index + 1, 0, copy);
+    onChange(next);
+  };
+
+  // Per-unit steps whose lines don't cover the batch exactly, for the warning under the table
+  const coverage = splitting
+    ? Array.from(new Set(rows.filter(countsUnits).map((row) => row.cost_type_id)))
+      .filter((typeId): typeId is number => typeId !== null)
+      .map((typeId) => {
+        const lines = rows.filter((row) => countsUnits(row) && row.cost_type_id === typeId);
+        const covered = Math.round(lines.reduce((sum, row) => sum + lineUnits(row, batch), 0) * 1000) / 1000;
+        return { typeId, covered, lines: lines.length };
+      })
+      .filter((step) => step.covered !== batch)
+    : [];
+
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-lg border border-border">
@@ -85,6 +127,7 @@ export default function CostLinesEditor({
               {suppliers && <th className="px-4 py-2 font-medium w-48">DONE BY</th>}
               {withDescription && <th className="px-4 py-2 font-medium">NOTE</th>}
               {withChargeType && <th className="px-4 py-2 font-medium w-32">CHARGED</th>}
+              {splitting && <th className="px-4 py-2 font-medium w-28" title="Units this line covers; empty is the whole batch">QTY</th>}
               <th className="px-4 py-2 font-medium w-40">{amountLabel}</th>
               {multiplier !== undefined && <th className="px-4 py-2 font-medium text-right">TOTAL</th>}
               {!readOnly && <th className="px-2 py-2 w-24"></th>}
@@ -93,7 +136,7 @@ export default function CostLinesEditor({
           <tbody className="divide-y divide-border">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-4 text-center text-muted-foreground">{emptyText}</td>
+                <td colSpan={8} className="px-4 py-4 text-center text-muted-foreground">{emptyText}</td>
               </tr>
             ) : (
               rows.map((row, index) => (
@@ -134,7 +177,7 @@ export default function CostLinesEditor({
                         }}
                         className={`${selectClass} h-8 ${err(index, "supplier_id") ? "border-red-500" : "border-input"}`}
                       >
-                        <option value="">In-house</option>
+                        <option value="">{noSupplierLabel}</option>
                         {supplierOptions(row).map((supplier) => (
                           <option key={supplier.id} value={supplier.id}>
                             {supplier.name}{supplier.is_active === 0 ? " (inactive)" : ""}
@@ -183,6 +226,29 @@ export default function CostLinesEditor({
                       )}
                     </td>
                   )}
+                  {splitting && (
+                    <td className="px-4 py-2 align-top">
+                      {chargeOf(row) === CHARGE_SALARY ? (
+                        <span className="text-xs text-muted-foreground">-</span>
+                      ) : readOnly ? (
+                        <span>{isPerUnit(row) || row.quantity ? formatQty(lineUnits(row, batch)) : "-"}</span>
+                      ) : (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="any"
+                          aria-label="Quantity"
+                          // Per unit: empty is the whole batch. Per batch: only when part of a split step
+                          placeholder={isPerUnit(row) ? formatQty(batch) : "Optional"}
+                          title={isPerUnit(row) ? "Units this line covers; empty is the whole batch" : "Units this amount covers, when the step is split"}
+                          className={`h-8 ${err(index, "quantity") ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                          value={row.quantity ?? ""}
+                          onChange={(e) => update(index, { quantity: e.target.value })}
+                        />
+                      )}
+                      {err(index, "quantity") && <p className="text-xs text-destructive mt-1">{err(index, "quantity")}</p>}
+                    </td>
+                  )}
                   <td className="px-4 py-2 align-top">
                     {chargeOf(row) === CHARGE_SALARY ? (
                       <span className="text-xs text-muted-foreground" title="Paid by monthly salary, not a product cost">Salary</span>
@@ -209,6 +275,20 @@ export default function CostLinesEditor({
                   )}
                   {!readOnly && (
                     <td className="px-2 py-2 align-top whitespace-nowrap">
+                      {splitting && isPerUnit(row) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-7"
+                          title="Split between suppliers"
+                          aria-label="Split between suppliers"
+                          disabled={rows.length >= maxRows || lineUnits(row, batch) < 2}
+                          onClick={() => split(index)}
+                        >
+                          <Split className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -251,6 +331,13 @@ export default function CostLinesEditor({
           </tbody>
         </table>
       </div>
+      {coverage.map((step) => (
+        <p key={step.typeId} className={`flex items-center gap-1.5 text-xs ${step.covered > batch ? "text-destructive" : "text-amber-600 dark:text-amber-400"}`}>
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {typeName(step.typeId)}: {step.lines > 1 ? "the lines cover" : "this line covers"} {formatQty(step.covered)} of the {formatQty(batch)} being made
+          {step.covered > batch ? ". Lower a quantity." : ". The rest won't be done."}
+        </p>
+      ))}
       {!readOnly && (
         <Button type="button" variant="outline" size="sm" onClick={addRow} disabled={rows.length >= maxRows}>
           <Plus className="mr-1.5 h-4 w-4" /> {addLabel}
