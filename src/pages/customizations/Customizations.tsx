@@ -102,7 +102,7 @@ export default function Customizations() {
       id: customization.id,
       name: customization.name,
       charge_type: String(customization.charge_type),
-      price: String(Number(customization.price)),
+      price: customization.price !== null ? String(Number(customization.price)) : "",
       cost: customization.cost !== null ? String(Number(customization.cost)) : "",
       remarks: customization.remarks || "",
       status: String(customization.is_active),
@@ -115,7 +115,7 @@ export default function Customizations() {
     e.preventDefault();
     const validation: Record<string, string> = {};
     if (!form.name.trim()) validation.name = "The name is required.";
-    if (form.price.trim() === "" || Number(form.price) < 0) validation.price = "Enter a price (0 is fine).";
+    if (form.price.trim() !== "" && Number(form.price) < 0) validation.price = "The price can't be negative.";
     if (form.cost.trim() !== "" && Number(form.cost) < 0) validation.cost = "The cost can't be negative.";
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
@@ -124,7 +124,7 @@ export default function Customizations() {
     const payload = {
       name: form.name.trim(),
       charge_type: Number(form.charge_type),
-      price: Number(form.price),
+      price: form.price.trim() === "" ? null : Number(form.price),
       // Users who can't see costs send back what was saved
       cost: canViewCost
         ? form.cost.trim() === "" ? null : Number(form.cost)
@@ -285,7 +285,7 @@ export default function Customizations() {
                         {customization.charge_type_label}
                       </span>
                     </td>
-                    <td className="px-6 py-4 align-middle text-right whitespace-nowrap">{formatMoney(customization.price)}</td>
+                    <td className="px-6 py-4 align-middle text-right whitespace-nowrap">{customization.price !== null ? formatMoney(customization.price) : <span className="text-muted-foreground">Per order</span>}</td>
                     {canViewCost && (
                       <td className="px-6 py-4 align-middle text-right whitespace-nowrap text-muted-foreground">
                         {customization.cost !== null ? formatMoney(customization.cost) : "-"}
@@ -340,7 +340,8 @@ export default function Customizations() {
           <DialogHeader>
             <DialogTitle>{form.id ? "Edit Customization" : "Add Customization"}</DialogTitle>
             <DialogDescription>
-              The price is filled in when it's added to an item and can be changed there.
+              The price is filled in when it's added to an item and can be changed there. Leave it empty when it's
+              decided per order, and it's typed on each item.
               {form.id && " Changes apply to items added from now on."}
             </DialogDescription>
           </DialogHeader>
@@ -377,13 +378,13 @@ export default function Customizations() {
                 </p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="customization-price">Price <span className="text-red-500">*</span></Label>
+                <Label htmlFor="customization-price">Price</Label>
                 <Input
                   id="customization-price"
                   type="number"
                   min="0"
                   step="0.01"
-                  placeholder="0.00"
+                  placeholder="Decided per order"
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
                   className={errors.price ? "border-red-500 focus-visible:ring-red-500" : ""}

@@ -21,8 +21,9 @@ export interface Customization {
   name: string;
   charge_type: number;
   charge_type_label: string;
-  // The default price and cost copied onto a line when it is added
-  price: string;
+  // The default price and cost copied onto a line when it is added. No price: known only per
+  // order (e.g. a printer's quote), so the line's price starts empty for staff to type
+  price: string | null;
   cost: string | null;
   remarks: string | null;
   is_active: number;
@@ -71,7 +72,7 @@ export function customizationRowFor(customization: Customization): Customization
     name: customization.name,
     charge_type: customization.charge_type,
     details: "",
-    unit_price: String(Number(customization.price)),
+    unit_price: customization.price !== null ? String(Number(customization.price)) : "",
   };
 }
 
