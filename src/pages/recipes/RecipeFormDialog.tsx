@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Copy, Layers, Loader2, Package, Settings2, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Layers, Loader2, Package, Settings2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
@@ -214,6 +214,19 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
     clearError(`recipe_items.${index}.quantity`);
   };
 
+  // Swaps a material with the one above (-1) or below (1); lines are saved in this order
+  const moveRow = (index: number, step: -1 | 1) => {
+    const target = index + step;
+    if (target < 0 || target >= rows.length) return;
+    setRows((r) => {
+      const next = [...r];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+    // Row errors are keyed by position, which just changed
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !key.startsWith("recipe_items."))));
+  };
+
   const removeRow = (index: number) => {
     setRows((r) => r.filter((_, i) => i !== index));
     // Row errors are keyed by position, which just shifted
@@ -387,7 +400,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                       <th className="px-4 py-2 font-medium w-40">QTY PER UNIT</th>
                       {canViewCost && <th className="px-4 py-2 font-medium text-right">AVG COST</th>}
                       {canViewCost && <th className="px-4 py-2 font-medium text-right">COST</th>}
-                      {!readOnly && <th className="px-2 py-2 w-10"></th>}
+                      {!readOnly && <th className="px-2 py-2 w-28"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -449,16 +462,26 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                             )}
                             {!readOnly && (
                               <td className="px-2 py-2 align-top">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-red-500 hover:text-red-600"
-                                  title="Remove"
-                                  onClick={() => removeRow(index)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
+                                <div className="flex items-center">
+                                  <Button type="button" variant="ghost" size="icon" className="h-8 w-7" title="Move up" aria-label="Move up"
+                                    disabled={index === 0} onClick={() => moveRow(index, -1)}>
+                                    <ChevronUp className="h-4 w-4" />
+                                  </Button>
+                                  <Button type="button" variant="ghost" size="icon" className="h-8 w-7" title="Move down" aria-label="Move down"
+                                    disabled={index === rows.length - 1} onClick={() => moveRow(index, 1)}>
+                                    <ChevronDown className="h-4 w-4" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-red-500 hover:text-red-600"
+                                    title="Remove"
+                                    onClick={() => removeRow(index)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
                               </td>
                             )}
                           </tr>
@@ -507,8 +530,9 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                     <Label>Production Steps</Label>
                     {!readOnly && (
                       <p className="text-xs text-muted-foreground">
-                        The steps to make one unit, in order (cutting, sewing, printing, packing...). "Done by" is In-house or
-                        the supplier who usually does it. Charged per unit (piece rate), per batch (e.g. a setup charge), or
+                        The steps to make one unit, in order (cutting, sewing, printing, packing...). "Done by" is optional: pick
+                        the supplier who usually does it, or leave it to decide on the production order (in-house unless a
+                        supplier is picked there). Charged per unit (piece rate), per batch (e.g. a setup charge), or
                         Salary for in-house staff on a monthly salary (no product cost).
                       </p>
                     )}
@@ -530,6 +554,7 @@ export default function RecipeFormDialog({ open, onOpenChange, recipeId, onSaved
                   withChargeType
                   uniqueTypes
                   suppliers={stepSuppliers}
+                  noSupplierLabel="Decide in production"
                   maxRows={MAX_RECIPE_COSTS}
                   addLabel="Add Step"
                   emptyText={costTypes.length === 0 ? "No step types yet. Add them with Step Types." : "No steps."}

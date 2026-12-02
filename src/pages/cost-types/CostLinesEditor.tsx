@@ -37,6 +37,9 @@ interface Props {
   readOnly?: boolean;
   // A "Done by" column where a step can be given to a supplier (none: in-house)
   suppliers?: StepSupplier[];
+  // What "Done by" shows when no supplier is picked: In-house on a production order; a recipe only
+  // suggests, so it leaves the choice to the production order
+  noSupplierLabel?: string;
   // Production: a QTY column and a Split button, so a per-unit step can be shared between suppliers
   // (or a supplier and in-house) at their own rates; needs `multiplier` (the batch quantity)
   withSplit?: boolean;
@@ -45,7 +48,7 @@ interface Props {
 // Editable table of cost lines (cost type + amount, optionally a description)
 export default function CostLinesEditor({
   rows, onChange, costTypes, errors, errorPrefix, errorOffset = 0, amountLabel, multiplier, withChargeType,
-  withDescription, uniqueTypes, maxRows, addLabel, emptyText, readOnly, suppliers, withSplit,
+  withDescription, uniqueTypes, maxRows, addLabel, emptyText, readOnly, suppliers, noSupplierLabel = "In-house", withSplit,
 }: Props) {
   const batch = multiplier ?? 0;
   const splitting = Boolean(withSplit) && multiplier !== undefined;
@@ -174,7 +177,7 @@ export default function CostLinesEditor({
                         }}
                         className={`${selectClass} h-8 ${err(index, "supplier_id") ? "border-red-500" : "border-input"}`}
                       >
-                        <option value="">In-house</option>
+                        <option value="">{noSupplierLabel}</option>
                         {supplierOptions(row).map((supplier) => (
                           <option key={supplier.id} value={supplier.id}>
                             {supplier.name}{supplier.is_active === 0 ? " (inactive)" : ""}
