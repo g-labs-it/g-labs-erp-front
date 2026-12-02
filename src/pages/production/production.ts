@@ -73,7 +73,9 @@ export const currentCostAmount = (cost: Pick<ProductionOrderCost, "supplier_id" 
 export const stepSupplierNames = (productionOrder: Pick<ProductionOrder, "costs">) =>
   Array.from(new Set((productionOrder.costs || []).map((cost) => cost.supplier?.name).filter(Boolean))) as string[];
 
-export const PRODUCTION_EDITABLE_STATUSES = [PRODUCTION_STATUS_DRAFT];
+// A draft is edited freely; an order in progress keeps its product, linked order, issued raw materials (they
+// can only go up) and its steps marked done or on a supplier bill
+export const PRODUCTION_EDITABLE_STATUSES = [PRODUCTION_STATUS_DRAFT, PRODUCTION_STATUS_IN_PROGRESS];
 export const PRODUCTION_DELETABLE_STATUSES = [PRODUCTION_STATUS_DRAFT, PRODUCTION_STATUS_CANCELLED];
 // Statuses in which the raw materials have left stock
 export const PRODUCTION_MATERIALS_ISSUED_STATUSES = [PRODUCTION_STATUS_IN_PROGRESS, PRODUCTION_STATUS_COMPLETED];

@@ -26,6 +26,10 @@ export interface CostLineRow {
   // Production only: how many units a per-unit line covers when the step is split between suppliers
   // (150 to one, 150 to another); empty means the whole batch
   quantity?: string;
+  // Production in progress: the saved line's id, and why it can't change any more (marked done, or on
+  // a supplier bill); a locked line keeps its values and can only be moved
+  id?: number;
+  locked?: string;
 }
 
 // How a step is charged (ProductionOrderConstant::COST_PER_UNIT / COST_EXTRA / COST_SALARY): per
