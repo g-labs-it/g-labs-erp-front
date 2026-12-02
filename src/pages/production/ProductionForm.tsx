@@ -12,7 +12,7 @@ import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import { usePermission } from "@/hooks/usePermission";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import SearchPicker from "@/pages/orders/SearchPicker";
-import { ORDER_STATUS_STYLES, STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_PENDING } from "@/pages/orders/orders";
+import { formatDate, ORDER_STATUS_STYLES, STATUS_CONFIRMED, STATUS_IN_PRODUCTION, STATUS_PENDING } from "@/pages/orders/orders";
 import { ProductVariant, formatMoney, formatQty, variantTitle } from "@/pages/catalogue/catalogue";
 import { RawMaterial } from "@/pages/raw-materials/rawMaterials";
 import { Recipe } from "@/pages/recipes/recipes";
@@ -52,15 +52,31 @@ interface ItemRow {
   per_unit: number | null;
   touched: boolean;
   quantity: string;
+  // In progress: the saved line's id and how much has already left stock (it can only go up)
+  id?: number;
+  issued?: number;
+  // What the issued quantity cost when it left stock
+  issued_cost?: number;
 }
+
+// Why a step of an order in progress can't change any more, or undefined when it still can
+const stepLock = (cost: { done_date: string | null; supplier_bill?: { code: string } | null; supplier_bill_id: number | null }) =>
+  cost.supplier_bill_id !== null
+    ? `On supplier bill ${cost.supplier_bill?.code ?? ""}`.trim()
+    : cost.done_date !== null
+      ? `Done ${formatDate(cost.done_date)}`
+      : undefined;
+
+// What is still to leave stock on a line: all of it on a new line, the rise on an issued one
+const toIssue = (row: { quantity: string; issued?: number }) => Math.max((Number(row.quantity) || 0) - (row.issued ?? 0), 0);
 
 // Customer orders still waiting to be made (ProductionOrderConstant::LINKABLE_ORDER_STATUSES)
 const LINKABLE_ORDER_STATUSES = [STATUS_PENDING, STATUS_CONFIRMED, STATUS_IN_PRODUCTION];
 
 const roundQty = (value: number) => Math.round(value * 1000) / 1000;
 
-// The page for a new production order (/production/create) or for editing a draft
-// (/production/:productionOrderId/edit). A customer order's "Make N" opens it with
+// The page for a new production order (/production/create) or for editing a draft or an order in
+// progress (/production/:productionOrderId/edit). A customer order's "Make N" opens it with
 // ?order_id=&product_variant_id=&quantity= to make that item to order
 export default function ProductionForm() {
   const params = useParams();
@@ -86,6 +102,9 @@ export default function ProductionForm() {
   const [costTypesOpen, setCostTypesOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  // Editing an order in progress: the product and order stay, issued raw materials only go up, and steps
+  // done or on a supplier bill are locked
+  const [inProgress, setInProgress] = useState(false);
   const [saving, setSaving] = useState<number | null>(null);
   const [variant, setVariant] = useState<ProductVariant | null>(null);
   const [quantity, setQuantity] = useState("1");
@@ -109,6 +128,7 @@ export default function ProductionForm() {
     setErrors({});
     setRecipeNote(null);
     if (!productionOrderId) {
+      setInProgress(false);
       setVariant(null);
       setQuantity("1");
       setRows([]);
@@ -142,6 +162,8 @@ export default function ProductionForm() {
         if (cancelled) return;
         const productionOrder: ProductionOrder = res.data?.data;
         const batch = Number(productionOrder.quantity) || 1;
+        const started = productionOrder.status === PRODUCTION_STATUS_IN_PROGRESS;
+        setInProgress(started);
         setVariant(productionOrder.product_variant ?? null);
         setQuantity(String(Number(productionOrder.quantity)));
         setRows((productionOrder.items || []).map((item) => ({
@@ -155,6 +177,7 @@ export default function ProductionForm() {
           per_unit: Number(item.quantity) / batch,
           touched: false,
           quantity: String(Number(item.quantity)),
+          ...(started ? { id: item.id, issued: Number(item.quantity), issued_cost: Number(item.total_cost ?? 0) } : {}),
         })));
         // A per-unit line keeps its amount per unit; a batch line its amount for the batch
         const toRow = (cost: NonNullable<ProductionOrder["costs"]>[number]): CostLineRow => ({
@@ -165,10 +188,11 @@ export default function ProductionForm() {
           supplier_id: cost.supplier_id,
           type: cost.type,
           // A per-unit line covering the whole batch stays empty, so it follows the quantity; a per-batch
-          // line keeps the units it was given
+          // line keeps the units it was given, and so does a locked line
           quantity: cost.quantity === null ? ""
-            : cost.type === PRODUCTION_COST_PER_UNIT && Number(cost.quantity) === batch ? ""
+            : cost.type === PRODUCTION_COST_PER_UNIT && Number(cost.quantity) === batch && !stepLock(cost) ? ""
             : String(Number(cost.quantity)),
+          ...(started ? { id: cost.id, locked: stepLock(cost) } : {}),
         });
         // Keep a supplier on the draft listed even if it was since deactivated
         const onDraft = (productionOrder.costs || [])
@@ -199,7 +223,8 @@ export default function ProductionForm() {
 
   const batch = Number(quantity) || 0;
   const materialCost = useMemo(
-    () => rows.reduce((sum, row) => sum + (Number(row.quantity) || 0) * row.average_cost, 0),
+    // What was issued at its cost, plus what is still to leave stock at today's average
+    () => rows.reduce((sum, row) => sum + (row.issued_cost ?? 0) + toIssue(row) * row.average_cost, 0),
     [rows]
   );
   const stepsTotal = costRows.reduce((sum, row) => sum + lineTotal(row, batch), 0);
@@ -207,7 +232,7 @@ export default function ProductionForm() {
   const totalCost = materialCost + stepsTotal + extrasTotal;
   // What the suppliers' steps add up to
   const outsourcedTotal = costRows.filter((row) => row.supplier_id).reduce((sum, row) => sum + lineTotal(row, batch), 0);
-  const shortRows = rows.filter((row) => (Number(row.quantity) || 0) > row.stock);
+  const shortRows = rows.filter((row) => toIssue(row) > row.stock);
 
   const clearError = (key: string) =>
     setErrors((e) => {
@@ -292,8 +317,11 @@ export default function ProductionForm() {
     clearError("quantity");
     const size = Number(value);
     if (!size || size <= 0) return;
+    // An issued line never drops below what has left stock
     setRows((r) => r.map((row) =>
-      row.per_unit !== null && !row.touched ? { ...row, quantity: String(roundQty(row.per_unit * size)) } : row
+      row.per_unit !== null && !row.touched
+        ? { ...row, quantity: String(Math.max(roundQty(row.per_unit * size), row.issued ?? 0)) }
+        : row
     ));
   };
 
@@ -355,6 +383,9 @@ export default function ProductionForm() {
     if (rows.length === 0) nextErrors.production_items = "Add at least one raw material";
     rows.forEach((row, index) => {
       if (!row.quantity || Number(row.quantity) <= 0) nextErrors[`production_items.${index}.quantity`] = "Enter a quantity above zero";
+      else if (row.issued !== undefined && Number(row.quantity) < row.issued) {
+        nextErrors[`production_items.${index}.quantity`] = `${formatQty(row.issued)} has already been issued. Use Return unused to give some back.`;
+      }
     });
     extraRows.forEach((row, index) => {
       if (!row.description.trim()) nextErrors[`production_extras.${index}.description`] = "Describe the cost";
@@ -373,8 +404,13 @@ export default function ProductionForm() {
       planned_date: plannedDate || null,
       order_id: order?.id ?? null,
       remarks: remarks.trim() || null,
-      production_items: rows.map((row) => ({ raw_material_id: row.raw_material_id, quantity: Number(row.quantity) })),
+      production_items: rows.map((row) => ({
+        ...(row.id ? { id: row.id } : {}),
+        raw_material_id: row.raw_material_id,
+        quantity: Number(row.quantity),
+      })),
       production_costs: costRows.map((row) => ({
+        ...(row.id ? { id: row.id } : {}),
         type: row.type ?? PRODUCTION_COST_PER_UNIT,
         cost_type_id: row.cost_type_id,
         supplier_id: row.supplier_id ?? null,
@@ -427,7 +463,9 @@ export default function ProductionForm() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{productionOrderId ? "Edit Production Order" : "New Production Order"}</h1>
         <p className="text-sm text-muted-foreground">
-          {productionOrderId
+          {inProgress
+            ? "In progress: change the quantity, add raw materials, or change steps not done yet."
+            : productionOrderId
             ? "Change the draft before its raw materials leave stock."
             : "Pick the product, how it's made and the raw materials for the batch."}
         </p>
@@ -489,9 +527,11 @@ export default function ProductionForm() {
                         {variant.stock_quantity !== undefined && ` · ${formatQty(variant.stock_quantity)} in stock`}
                       </div>
                     </div>
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Change product" onClick={() => setVariant(null)}>
-                      <X className="h-4 w-4" />
-                    </Button>
+                    {!inProgress && (
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Change product" onClick={() => setVariant(null)}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <SearchPicker<ProductVariant>
@@ -546,7 +586,9 @@ export default function ProductionForm() {
               <div>
                 <Label>Raw materials for the whole batch <span className="text-red-500">*</span></Label>
                 <p className="text-xs text-muted-foreground">
-                  Filled from the recipe and follows the quantity. Change a line to allow for wastage.
+                  {inProgress
+                    ? "Already issued. Raise a quantity or add a raw material, and the extra leaves stock when you update. To give some back, use Return unused on the production order."
+                    : "Filled from the recipe and follows the quantity. Change a line to allow for wastage."}
                 </p>
               </div>
 
@@ -572,7 +614,7 @@ export default function ProductionForm() {
                       rows.map((row, index) => {
                         const quantityKey = `production_items.${index}.quantity`;
                         const materialKey = `production_items.${index}.raw_material_id`;
-                        const short = (Number(row.quantity) || 0) > row.stock;
+                        const short = toIssue(row) > row.stock;
                         return (
                           <tr key={row.raw_material_id}>
                             <td className="px-4 py-2 align-top">
@@ -604,15 +646,20 @@ export default function ProductionForm() {
                                 />
                                 <span className="text-xs text-muted-foreground">{row.unit}</span>
                               </div>
+                              {row.issued !== undefined && (
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  {formatQty(row.issued)} issued{toIssue(row) > 0 && `, ${formatQty(roundQty(toIssue(row)))} more to issue`}
+                                </p>
+                              )}
                               {errors[quantityKey] && <p className="text-xs text-destructive mt-1">{errors[quantityKey]}</p>}
                             </td>
                             <td className={`px-4 py-2 align-top text-right whitespace-nowrap ${short ? "text-red-600 dark:text-red-400 font-medium" : "text-muted-foreground"}`}>
                               {formatQty(row.stock)} {row.unit}
-                              {short && <div className="text-xs font-normal">Short by {formatQty(roundQty((Number(row.quantity) || 0) - row.stock))}</div>}
+                              {short && <div className="text-xs font-normal">Short by {formatQty(roundQty(toIssue(row) - row.stock))}</div>}
                             </td>
                             {canViewCost && (
                               <td className="px-4 py-2 align-top text-right whitespace-nowrap">
-                                {formatMoney((Number(row.quantity) || 0) * row.average_cost)}
+                                {formatMoney((row.issued_cost ?? 0) + toIssue(row) * row.average_cost)}
                               </td>
                             )}
                             <td className="px-2 py-2 align-top">
@@ -625,16 +672,19 @@ export default function ProductionForm() {
                                   disabled={index === rows.length - 1} onClick={() => moveRow(index, 1)}>
                                   <ChevronDown className="h-4 w-4" />
                                 </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-red-500 hover:text-red-600"
-                                  title="Remove"
-                                  onClick={() => removeRow(index)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
+                                {/* An issued line can't be removed: what's unused goes back through Return unused */}
+                                {row.issued === undefined && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-red-500 hover:text-red-600"
+                                    title="Remove"
+                                    onClick={() => removeRow(index)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -674,7 +724,8 @@ export default function ProductionForm() {
               {shortRows.length > 0 && (
                 <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Not enough stock of {shortRows.map((row) => row.name).join(", ")}. You can save a draft, but it can't be started until you buy more.
+                  Not enough stock of {shortRows.map((row) => row.name).join(", ")}.{" "}
+                  {inProgress ? "Buy more before adding it." : "You can save a draft, but it can't be started until you buy more."}
                 </p>
               )}
             </Card>
@@ -762,10 +813,14 @@ export default function ProductionForm() {
                         {order.status_label}
                       </span>
                     )}
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Unlink order" onClick={() => setOrder(null)}>
-                      <X className="h-4 w-4" />
-                    </Button>
+                    {!inProgress && (
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Unlink order" onClick={() => setOrder(null)}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
+                ) : inProgress ? (
+                  <p className="text-sm text-muted-foreground">Not made for a customer order.</p>
                 ) : (
                   <SearchPicker<LinkedOrder>
                     id="production-order-search"
@@ -838,7 +893,9 @@ export default function ProductionForm() {
                   </div>
                 )}
                 <p className="pt-1 text-[11px] text-muted-foreground">
-                  Estimated at today's average costs. The real cost is set when you start production.
+                  {inProgress
+                    ? "Issued raw materials at what they cost; anything added at today's average costs."
+                    : "Estimated at today's average costs. The real cost is set when you start production."}
                 </p>
               </div>
             )}

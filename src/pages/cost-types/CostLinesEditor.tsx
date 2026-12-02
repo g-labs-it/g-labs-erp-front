@@ -139,11 +139,17 @@ export default function CostLinesEditor({
                 <td colSpan={8} className="px-4 py-4 text-center text-muted-foreground">{emptyText}</td>
               </tr>
             ) : (
-              rows.map((row, index) => (
+              rows.map((row, index) => {
+                // A locked line (done, or on a supplier bill) keeps its values and can only be moved
+                const fixed = readOnly || Boolean(row.locked);
+                return (
                 <tr key={row.key}>
                   <td className="px-4 py-2 align-top">
-                    {readOnly ? (
-                      <span>{typeName(row.cost_type_id)}</span>
+                    {fixed ? (
+                      <div>
+                        <span>{typeName(row.cost_type_id)}</span>
+                        {row.locked && <div className="text-xs text-muted-foreground">{row.locked}</div>}
+                      </div>
                     ) : (
                       <select
                         value={row.cost_type_id ?? ""}
@@ -169,7 +175,7 @@ export default function CostLinesEditor({
                       <select
                         aria-label="Done by"
                         value={row.supplier_id ?? ""}
-                        disabled={readOnly}
+                        disabled={fixed}
                         onChange={(e) => {
                           const supplierId = e.target.value ? Number(e.target.value) : null;
                           // A supplier is paid per unit or per batch, never by salary
@@ -189,7 +195,7 @@ export default function CostLinesEditor({
                   )}
                   {withDescription && (
                     <td className="px-4 py-2 align-top">
-                      {readOnly ? (
+                      {fixed ? (
                         <span className="text-muted-foreground">{row.description || "-"}</span>
                       ) : (
                         <Input
@@ -204,7 +210,7 @@ export default function CostLinesEditor({
                   )}
                   {withChargeType && (
                     <td className="px-4 py-2 align-top">
-                      {readOnly ? (
+                      {fixed ? (
                         <span>{CHARGE_TYPES[chargeOf(row)]}</span>
                       ) : (
                         <select
@@ -230,7 +236,7 @@ export default function CostLinesEditor({
                     <td className="px-4 py-2 align-top">
                       {chargeOf(row) === CHARGE_SALARY ? (
                         <span className="text-xs text-muted-foreground">-</span>
-                      ) : readOnly ? (
+                      ) : fixed ? (
                         <span>{isPerUnit(row) || row.quantity ? formatQty(lineUnits(row, batch)) : "-"}</span>
                       ) : (
                         <Input
@@ -252,7 +258,7 @@ export default function CostLinesEditor({
                   <td className="px-4 py-2 align-top">
                     {chargeOf(row) === CHARGE_SALARY ? (
                       <span className="text-xs text-muted-foreground" title="Paid by monthly salary, not a product cost">Salary</span>
-                    ) : readOnly ? (
+                    ) : fixed ? (
                       <span>{formatMoney(row.amount || 0)}</span>
                     ) : (
                       <Input
@@ -275,7 +281,7 @@ export default function CostLinesEditor({
                   )}
                   {!readOnly && (
                     <td className="px-2 py-2 align-top whitespace-nowrap">
-                      {splitting && isPerUnit(row) && (
+                      {splitting && isPerUnit(row) && !row.locked && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -313,20 +319,23 @@ export default function CostLinesEditor({
                       >
                         <ChevronDown className="h-4 w-4" />
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-red-500 hover:text-red-600"
-                        title="Remove"
-                        onClick={() => onChange(rows.filter((_, i) => i !== index))}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {!row.locked && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-red-500 hover:text-red-600"
+                          title="Remove"
+                          onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </td>
                   )}
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
