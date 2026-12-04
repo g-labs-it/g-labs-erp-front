@@ -69,7 +69,7 @@ export default function OrderProfitSection({ orderId, version }: Props) {
               {profit.is_estimate && (
                 <p className="text-xs text-muted-foreground">
                   An estimate at today's average cost: the items haven't left stock yet. Once confirmed, they cost what
-                  they left stock at.
+                  the batches they come from cost (a made-to-order item, its own production).
                 </p>
               )}
               <div className="overflow-x-auto">
@@ -92,6 +92,12 @@ export default function OrderProfitSection({ orderId, version }: Props) {
                           {item.customization_cost > 0 && (
                             <div className="text-xs text-muted-foreground">incl. {formatMoney(item.customization_cost)} customizations</div>
                           )}
+                          {item.batches?.map((batch) => (
+                            <div key={batch.product_batch_id ?? "none"} className="text-xs text-muted-foreground">
+                              <span className="font-mono">{batch.code ?? "Before batches"}</span>
+                              {" · "}{formatQty(batch.quantity)} × {formatMoney(batch.unit_cost)}
+                            </div>
+                          ))}
                         </td>
                         <td className="py-1.5 px-3 text-right">{formatQty(item.quantity)}</td>
                         <td className="py-1.5 px-3 text-right whitespace-nowrap">{formatMoney(item.line_total)}</td>
