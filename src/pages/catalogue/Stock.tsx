@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Search, Loader2, X, Building2, Package, ArrowDownUp, History } from "lucide-react";
+import { Search, Loader2, X, Building2, Package, ArrowDownUp, History, Layers } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import PermissionGuard from "@/components/PermissionGuard";
@@ -20,17 +20,21 @@ import { format } from "date-fns";
 import { useAuth, getEffectiveTenantId } from "@/context/AuthContext";
 import { errorMessage, fieldErrors } from "@/lib/apiErrors";
 import {
+  BATCH_STATUS_OPEN,
   MOVEMENT_ADJUSTMENT,
   MOVEMENT_STOCK_IN,
   PRODUCT_SOURCE_FILTERS,
+  ProductBatch,
   ProductVariant,
   StockMovement,
+  batchSource,
   formatMoney,
   formatQty,
   selectClass,
   variantTitle,
 } from "./catalogue";
 import ProductSourceBadges from "./ProductSourceBadges";
+import BatchesDialog from "./BatchesDialog";
 
 interface AdjustForm {
   type: string;
@@ -38,6 +42,8 @@ interface AdjustForm {
   quantity: string;
   unitCost: string;
   remarks: string;
+  // The batch an adjustment moves: "" adds a new batch (or, removing, takes the oldest first)
+  batchId: string;
 }
 
 const emptyAdjustForm: AdjustForm = {
@@ -46,6 +52,7 @@ const emptyAdjustForm: AdjustForm = {
   quantity: "",
   unitCost: "",
   remarks: "",
+  batchId: "",
 };
 
 export default function Stock() {
@@ -71,6 +78,11 @@ export default function Stock() {
   const [adjustVariant, setAdjustVariant] = useState<ProductVariant | null>(null);
   const [adjustForm, setAdjustForm] = useState<AdjustForm>(emptyAdjustForm);
   const [adjustErrors, setAdjustErrors] = useState<Record<string, string>>({});
+  const [adjustBatches, setAdjustBatches] = useState<ProductBatch[]>([]);
+  const [adjustBatchesLoading, setAdjustBatchesLoading] = useState(false);
+
+  // Batches dialog
+  const [batchVariant, setBatchVariant] = useState<ProductVariant | null>(null);
 
   // History dialog
   const [historyVariant, setHistoryVariant] = useState<ProductVariant | null>(null);
@@ -147,13 +159,42 @@ export default function Stock() {
   const refetch = () => fetchVariants({ page: currentPage, per_page: perPage });
 
   // ---- Adjust ----
-  const openAdjust = (variant: ProductVariant) => {
+  const openAdjust = async (variant: ProductVariant) => {
     setAdjustVariant(variant);
     setAdjustForm(emptyAdjustForm);
     setAdjustErrors({});
+    setAdjustBatches([]);
+    try {
+      setAdjustBatchesLoading(true);
+      const res = await api.get("/product-batches", {
+        params: { product_variant_id: variant.id, status: BATCH_STATUS_OPEN, per_page: 100 },
+      });
+      setAdjustBatches(res.data?.data?.data || []);
+    } catch (err) {
+      console.error("Failed to fetch batches", err);
+    } finally {
+      setAdjustBatchesLoading(false);
+    }
   };
 
   const isStockIn = Number(adjustForm.type) === MOVEMENT_STOCK_IN;
+  const isRemoving = !isStockIn && adjustForm.direction === "remove";
+  const pickedBatch = adjustBatches.find((b) => String(b.id) === adjustForm.batchId) ?? null;
+
+  // Removing defaults to the oldest batch; adding defaults to a new batch
+  const changeAdjust = (changes: Partial<AdjustForm>) => {
+    const next = { ...adjustForm, ...changes };
+    const removing = Number(next.type) === MOVEMENT_ADJUSTMENT && next.direction === "remove";
+    if (changes.type !== undefined || changes.direction !== undefined) {
+      next.batchId = removing && adjustBatches.length > 0 ? String(adjustBatches[0].id) : "";
+    }
+    setAdjustForm(next);
+  };
+
+  const batchLabel = (batch: ProductBatch) =>
+    `${batch.code} · ${formatQty(batch.quantity_left)} left`
+    + (canViewCost && Number(batch.unit_cost) > 0 ? ` · ${formatMoney(batch.unit_cost)}` : "")
+    + ` · ${batchSource(batch)}`;
 
   const handleAdjustSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,6 +203,9 @@ export default function Stock() {
     const errors: Record<string, string> = {};
     if (!adjustForm.quantity || Number(adjustForm.quantity) <= 0) errors.quantity = "Enter a quantity above zero";
     if (isStockIn && adjustForm.unitCost !== "" && Number(adjustForm.unitCost) < 0) errors.unit_cost = "The unit cost can't be negative";
+    if (isRemoving && pickedBatch && Number(adjustForm.quantity) > Number(pickedBatch.quantity_left)) {
+      errors.quantity = `Only ${formatQty(pickedBatch.quantity_left)} left in ${pickedBatch.code}`;
+    }
     setAdjustErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -171,6 +215,7 @@ export default function Stock() {
       type: Number(adjustForm.type),
       quantity: !isStockIn && adjustForm.direction === "remove" ? -quantity : quantity,
       unit_cost: isStockIn && adjustForm.unitCost !== "" ? Number(adjustForm.unitCost) : null,
+      product_batch_id: !isStockIn && adjustForm.batchId ? Number(adjustForm.batchId) : null,
       remarks: adjustForm.remarks.trim() || null,
     };
 
@@ -219,7 +264,7 @@ export default function Stock() {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Stock</h1>
-        <p className="text-sm text-muted-foreground">Stock on hand per variant. Record stock-ins and adjustments.</p>
+        <p className="text-sm text-muted-foreground">Stock on hand per variant, kept in batches at their own cost. Record stock-ins and adjustments.</p>
       </div>
     </div>
   );
@@ -363,6 +408,17 @@ export default function Stock() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              className="h-8 w-8 text-purple-500 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/30 border border-border hover:border-purple-200 dark:hover:border-purple-800 rounded-lg transition-colors"
+                              onClick={() => setBatchVariant(variant)}
+                              title="Batches"
+                            >
+                              <Layers className="h-4 w-4" />
+                            </Button>
+                          </PermissionGuard>
+                          <PermissionGuard requires="view stock movement">
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               className="h-8 w-8 text-slate-500 hover:text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 border border-border rounded-lg transition-colors"
                               onClick={() => openHistory(variant)}
                               title="Stock History"
@@ -464,7 +520,7 @@ export default function Stock() {
                   <select
                     id="adjust-type"
                     value={adjustForm.type}
-                    onChange={(e) => setAdjustForm({ ...adjustForm, type: e.target.value })}
+                    onChange={(e) => changeAdjust({ type: e.target.value })}
                     className={`${selectClass} border-input`}
                   >
                     <option value={MOVEMENT_STOCK_IN}>Stock In (received)</option>
@@ -478,12 +534,41 @@ export default function Stock() {
                     <select
                       id="adjust-direction"
                       value={adjustForm.direction}
-                      onChange={(e) => setAdjustForm({ ...adjustForm, direction: e.target.value as "add" | "remove" })}
+                      onChange={(e) => changeAdjust({ direction: e.target.value as "add" | "remove" })}
                       className={`${selectClass} border-input`}
                     >
                       <option value="add">Add to stock</option>
                       <option value="remove">Remove from stock</option>
                     </select>
+                  </div>
+                )}
+
+                {!isStockIn && (
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="adjust-batch">Batch</Label>
+                    <select
+                      id="adjust-batch"
+                      value={adjustForm.batchId}
+                      onChange={(e) => setAdjustForm({ ...adjustForm, batchId: e.target.value })}
+                      disabled={adjustBatchesLoading}
+                      className={`${selectClass} ${adjustErrors.product_batch_id ? "border-red-500" : "border-input"}`}
+                    >
+                      <option value="">{isRemoving ? "Oldest first (automatic)" : "New batch"}</option>
+                      {adjustBatches.map((batch) => (
+                        <option key={batch.id} value={batch.id}>{batchLabel(batch)}</option>
+                      ))}
+                    </select>
+                    {adjustErrors.product_batch_id ? (
+                      <p className="text-xs text-destructive">{adjustErrors.product_batch_id}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {isRemoving
+                          ? "The stock is taken out of this batch, at its cost."
+                          : adjustForm.batchId
+                            ? "The stock goes back into this batch, at its cost."
+                            : "Found stock starts a new batch at the average cost."}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -520,7 +605,7 @@ export default function Stock() {
                     {adjustErrors.unit_cost ? (
                       <p className="text-xs text-destructive">{adjustErrors.unit_cost}</p>
                     ) : (
-                      <p className="text-xs text-muted-foreground">Updates the average cost. Leave empty to keep it as is.</p>
+                      <p className="text-xs text-muted-foreground">Starts a new batch at this cost. Leave empty to use the average cost.</p>
                     )}
                   </div>
                 )}
@@ -557,6 +642,13 @@ export default function Stock() {
         </DialogContent>
       </Dialog>
 
+      <BatchesDialog
+        key={batchVariant?.id ?? 0}
+        variant={batchVariant}
+        onClose={() => setBatchVariant(null)}
+        onChanged={refetch}
+      />
+
       {/* Stock History Dialog */}
       <Dialog open={historyVariant !== null} onOpenChange={(open) => !open && setHistoryVariant(null)}>
         <DialogContent className="sm:max-w-[850px] max-h-[90vh] overflow-y-auto">
@@ -576,6 +668,7 @@ export default function Stock() {
                     <tr>
                       <th className="px-4 py-2 font-medium">DATE</th>
                       <th className="px-4 py-2 font-medium">TYPE</th>
+                      <th className="px-4 py-2 font-medium">BATCH</th>
                       <th className="px-4 py-2 font-medium text-right">QTY</th>
                       <th className="px-4 py-2 font-medium text-right">BALANCE</th>
                       {canViewCost && <th className="px-4 py-2 font-medium text-right">UNIT COST</th>}
@@ -592,6 +685,9 @@ export default function Stock() {
                             {format(new Date(movement.created_at), "MMM dd, yyyy HH:mm")}
                           </td>
                           <td className="px-4 py-2 whitespace-nowrap">{movement.type_label}</td>
+                          <td className="px-4 py-2 whitespace-nowrap font-mono text-xs text-muted-foreground">
+                            {movement.product_batch?.code ?? "-"}
+                          </td>
                           <td className={`px-4 py-2 text-right font-medium whitespace-nowrap ${
                             quantity > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                           }`}>
@@ -612,7 +708,7 @@ export default function Stock() {
                     })}
                     {!historyLoading && movements.length === 0 && (
                       <tr>
-                        <td colSpan={canViewCost ? 7 : 6} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
+                        <td colSpan={canViewCost ? 8 : 7} className="px-4 py-6 text-center text-muted-foreground">No stock movements yet.</td>
                       </tr>
                     )}
                   </tbody>

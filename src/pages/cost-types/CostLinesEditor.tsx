@@ -92,14 +92,16 @@ export default function CostLinesEditor({
   const countsUnits = (row: CostLineRow) => isPerUnit(row) || hasBatchUnits(row);
 
   // Splits a per-unit line in two: this one keeps half (rounded up), a copy below takes the rest for
-  // another supplier (in-house to start) at the same rate, ready to change
+  // another supplier (in-house to start) at the same rate, ready to change. The copy is a new line, so
+  // it must not carry the saved line's id (or its lock), or saving would overwrite the original with it
   const split = (index: number) => {
     const row = rows[index];
     const units = lineUnits(row, batch);
     const first = Math.ceil(units / 2);
     const rest = Math.round((units - first) * 1000) / 1000;
     if (rest <= 0) return;
-    const copy: CostLineRow = { ...row, key: newCostLineKey(), supplier_id: null, description: "", quantity: String(rest) };
+    const { id: _savedId, locked: _locked, ...line } = row;
+    const copy: CostLineRow = { ...line, key: newCostLineKey(), supplier_id: null, description: "", quantity: String(rest) };
     const next = rows.map((r, i) => (i === index ? { ...r, quantity: String(first) } : r));
     next.splice(index + 1, 0, copy);
     onChange(next);

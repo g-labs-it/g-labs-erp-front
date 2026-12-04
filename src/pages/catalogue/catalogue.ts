@@ -20,6 +20,18 @@ export const MAX_OPTIONS = 3;
 export const MOVEMENT_STOCK_IN = 2;
 export const MOVEMENT_ADJUSTMENT = 3;
 
+// Must match ProductBatchConstant on the backend
+export const BATCH_STATUS_OPEN = "open";
+export const BATCH_STATUS_EMPTY = "empty";
+export const BATCH_STATUS_MERGED = "merged";
+export const MAX_BATCH_MERGE = 20;
+
+export const BATCH_STATUS_STYLES: Record<string, string> = {
+  [BATCH_STATUS_OPEN]: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+  [BATCH_STATUS_EMPTY]: "bg-muted text-muted-foreground",
+  [BATCH_STATUS_MERGED]: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+};
+
 export const selectClass =
   "flex h-10 w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -85,11 +97,50 @@ export interface StockMovement {
   type_label: string;
   quantity: string;
   balance_after: string;
-  // What one unit moved at: its cost for stock coming in, the average for the rest
+  // What one unit moved at: the cost of the batch it went into or came out of
   unit_cost: string | null;
   remarks: string | null;
   created_at: string;
   created_by?: { id: number; name: string } | null;
+  // Movements recorded before batches existed have none
+  product_batch?: { id: number; code: string } | null;
+}
+
+// Stock of one variant from one source, at its own cost. Sales take their order's production batch
+// first, then the oldest batch
+export interface ProductBatch {
+  id: number;
+  product_variant_id: number;
+  code: string;
+  origin: number;
+  origin_label: string;
+  production_order_id: number | null;
+  purchase_item_id: number | null;
+  // What its source put in, and what is still in it
+  quantity: string;
+  quantity_left: string;
+  unit_cost: string;
+  received_at: string;
+  merged_into_id: number | null;
+  merged_at: string | null;
+  remarks: string | null;
+  status: string;
+  status_label: string;
+  production_order?: { id: number; code: string; status: number } | null;
+  purchase_item?: { id: number; purchase_id: number; purchase?: { id: number; code: string } | null } | null;
+  merged_into?: { id: number; code: string } | null;
+}
+
+// Where a batch came from, e.g. "Production MFG-00012"
+export function batchSource(batch: ProductBatch): string {
+  if (batch.production_order) return `Production ${batch.production_order.code}`;
+  if (batch.purchase_item?.purchase) return `Purchase ${batch.purchase_item.purchase.code}`;
+  return batch.origin_label;
+}
+
+// A batch's age in whole days
+export function batchAgeDays(batch: ProductBatch): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(batch.received_at).getTime()) / 86400000));
 }
 
 export function formatMoney(value: string | number | null | undefined): string {
