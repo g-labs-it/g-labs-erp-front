@@ -99,11 +99,31 @@ export interface StockValueReport {
   raw_materials: { id: number; code: string; name: string; unit: string; stock_quantity: number; average_cost: number | null; value: number }[];
 }
 
+export interface OrderProfitBatch {
+  product_batch_id: number | null;
+  code: string | null;
+  quantity: number;
+  unit_cost: number;
+  cost: number;
+}
+
 export interface OrderProfit {
   order_id: number;
   is_sold: boolean;
   is_estimate: boolean;
-  items: { order_item_id: number; product_name: string; variant_name: string | null; quantity: number; line_total: number; product_cost: number; customization_cost: number; cost: number; profit: number }[];
+  items: {
+    order_item_id: number;
+    product_name: string;
+    variant_name: string | null;
+    quantity: number;
+    line_total: number;
+    product_cost: number;
+    customization_cost: number;
+    cost: number;
+    profit: number;
+    // Once sold: the batches the units came from (no code for stock sold before batches existed)
+    batches?: OrderProfitBatch[];
+  }[];
   subtotal: number;
   discount: number;
   delivery_fee: number;
