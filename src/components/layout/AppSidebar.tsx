@@ -1,17 +1,19 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, Settings, Gift, LogOut, ChevronRight,
-  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText, Factory, Handshake, Receipt, BarChart3,
+  Activity, ChevronLeft, Loader2, Building, Contact, Package, ShoppingCart, FileText, ClipboardList, Truck, Layers, ScrollText, Factory, Handshake, Receipt, BarChart3, MessageCircle,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useAuth, isPlatformStaff } from "@/context/AuthContext";
+import { useAuth, isPlatformStaff, getEffectiveTenantId } from "@/context/AuthContext";
+import api from "@/lib/api";
 import { checkPermission } from "@/hooks/usePermission";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CHAT_STATUS } from "@/pages/whatsapp/whatsapp";
 
 interface NavItem {
   title: string;
@@ -23,6 +25,7 @@ interface NavItem {
 
 const items: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, permission: "view dashboard" },
+  { title: "WhatsApp", url: "/whatsapp", icon: MessageCircle, permission: "view whatsapp conversation" },
   { title: "Customers", url: "/customers", icon: Contact, permission: "view customer" },
   { title: "Orders", url: "/orders", icon: ShoppingCart, permission: "view order" },
   { title: "Quotations", url: "/quotations", icon: ClipboardList, permission: "view quotation" },
@@ -71,7 +74,7 @@ const items: NavItem[] = [
     title: "Settings",
     url: "/settings",
     icon: Settings,
-    permission: ["view tenant setting", "view tenant integration"],
+    permission: ["view tenant setting", "view tenant integration", "view whatsapp setting"],
   },
 ];
 
@@ -86,6 +89,23 @@ export function AppSidebar({ isMobile = false }: { isMobile?: boolean }) {
   const navigate = useNavigate();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [whatsappWaiting, setWhatsappWaiting] = useState(0);
+
+  // Chats the bot handed to staff, shown as a count on the WhatsApp menu item
+  const tenantId = getEffectiveTenantId(user);
+  const canViewWhatsapp = checkPermission(user, "view whatsapp conversation");
+  useEffect(() => {
+    if (!tenantId || !canViewWhatsapp) {
+      setWhatsappWaiting(0);
+      return;
+    }
+    const load = () => api.get("/whatsapp-conversations/summary")
+      .then((res) => setWhatsappWaiting(res.data?.data?.statuses?.[CHAT_STATUS.WAITING_STAFF] ?? 0))
+      .catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => window.clearInterval(timer);
+  }, [tenantId, canViewWhatsapp]);
 
   async function handleLogout() {
     try {
@@ -126,6 +146,16 @@ export function AppSidebar({ isMobile = false }: { isMobile?: boolean }) {
           />
         )}
         {!isCollapsed && <span className="truncate">{item.title}</span>}
+        {item.url === "/whatsapp" && whatsappWaiting > 0 && (
+          <span
+            className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-semibold text-white ${
+              isCollapsed ? "absolute -right-0.5 -top-0.5 h-4 min-w-4 px-1" : "ml-auto"
+            }`}
+            title={`${whatsappWaiting} chat${whatsappWaiting === 1 ? "" : "s"} need staff`}
+          >
+            {whatsappWaiting > 99 ? "99+" : whatsappWaiting}
+          </span>
+        )}
       </NavLink>
     );
   };
