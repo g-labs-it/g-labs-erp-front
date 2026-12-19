@@ -1,0 +1,46 @@
+# G Labs: deploy a React (Vite) app to api-01 on every push to main.
+# Copy to .github/workflows/deploy.yml in the repo.
+# Needs secrets SSH_HOST, SSH_USER, SSH_KEY, SSH_KNOWN_HOSTS and variables APP, VITE_API_URL.
+# Using Create React App instead of Vite? Change "dist" to "build" and VITE_API_URL to REACT_APP_API_URL.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+
+      - name: Package
+        run: tar -czf /tmp/release.tgz -C dist .
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload and deploy
+        run: |
+          scp /tmp/release.tgz ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/tmp/${{ vars.APP }}.tgz
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} deploy-static ${{ vars.APP }}
