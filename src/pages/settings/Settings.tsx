@@ -5,6 +5,8 @@ import { usePermission } from "@/hooks/usePermission";
 import { Building } from "lucide-react";
 import GeneralSettingsTab from "./GeneralSettingsTab";
 import IntegrationsTab from "./IntegrationsTab";
+import WhatsappSettingsTab from "./WhatsappSettingsTab";
+import { useSearchParams } from "react-router-dom";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -12,8 +14,16 @@ export default function Settings() {
 
   const canViewGeneral = usePermission("view tenant setting");
   const canViewIntegrations = usePermission("view tenant integration");
+  const canViewWhatsapp = usePermission("view whatsapp setting");
+  const [searchParams] = useSearchParams();
 
-  const defaultTab = canViewGeneral ? "general" : "integrations";
+  const allowedTabs = [
+    canViewGeneral && "general",
+    canViewIntegrations && "integrations",
+    canViewWhatsapp && "whatsapp",
+  ].filter(Boolean) as string[];
+  const requestedTab = searchParams.get("tab");
+  const defaultTab = requestedTab && allowedTabs.includes(requestedTab) ? requestedTab : allowedTabs[0];
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -39,6 +49,7 @@ export default function Settings() {
           <TabsList>
             {canViewGeneral && <TabsTrigger value="general">General</TabsTrigger>}
             {canViewIntegrations && <TabsTrigger value="integrations">Integrations</TabsTrigger>}
+            {canViewWhatsapp && <TabsTrigger value="whatsapp">WhatsApp Bot</TabsTrigger>}
           </TabsList>
           {canViewGeneral && (
             <TabsContent value="general">
@@ -48,6 +59,11 @@ export default function Settings() {
           {canViewIntegrations && (
             <TabsContent value="integrations">
               <IntegrationsTab />
+            </TabsContent>
+          )}
+          {canViewWhatsapp && (
+            <TabsContent value="whatsapp">
+              <WhatsappSettingsTab />
             </TabsContent>
           )}
         </Tabs>

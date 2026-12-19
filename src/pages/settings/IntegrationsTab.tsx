@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, Mail, MessageCircle, MessageSquare, Pencil, Plug, Trash2, Truck, type LucideIcon } from "lucide-react";
+import { Bot, Loader2, Mail, MessageCircle, MessageSquare, Pencil, Plug, Trash2, Truck, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { usePermission } from "@/hooks/usePermission";
@@ -82,16 +82,25 @@ const PROVIDERS: Provider[] = [
   {
     key: "WHATSAPP_CLOUD",
     name: "WhatsApp Business",
-    description: "Turn confirmed WhatsApp chats into orders (Meta Cloud API).",
+    description: "Receive and answer customers' WhatsApp messages here, with the AI assistant (Meta Cloud API).",
     icon: MessageCircle,
     credentials: [
       { name: "access_token", label: "Access Token" },
       { name: "app_secret", label: "App Secret" },
+      { name: "verify_token", label: "Webhook Verify Token" },
     ],
     settings: [
       { name: "phone_number_id", label: "Phone Number ID" },
       { name: "business_account_id", label: "Business Account ID" },
     ],
+  },
+  {
+    key: "ANTHROPIC",
+    name: "Claude AI",
+    description: "The AI assistant that answers WhatsApp customers. Uses your own Anthropic API key and credit.",
+    icon: Bot,
+    credentials: [{ name: "api_key", label: "Anthropic API Key" }],
+    settings: [],
   },
   {
     key: "EMAIL_SMTP",
