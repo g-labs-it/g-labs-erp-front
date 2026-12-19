@@ -14,6 +14,7 @@ import Login from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Users from "./pages/Users.tsx";
 import Customers from "./pages/Customers.tsx";
+import WhatsappInbox from "./pages/whatsapp/WhatsappInbox.tsx";
 import Products from "./pages/catalogue/Products.tsx";
 import ProductCategories from "./pages/catalogue/ProductCategories.tsx";
 import Stock from "./pages/catalogue/Stock.tsx";
@@ -67,6 +68,9 @@ const App = () => (
                 </Route>
                 <Route element={<PermissionRoute requires="view customer" />}>
                   <Route path="/customers" element={<Customers />} />
+                </Route>
+                <Route element={<PermissionRoute requires="view whatsapp conversation" />}>
+                  <Route path="/whatsapp" element={<WhatsappInbox />} />
                 </Route>
                 <Route element={<PermissionRoute requires="view order" />}>
                   <Route path="/orders" element={<Orders />} />
@@ -156,7 +160,7 @@ const App = () => (
                 <Route element={<PermissionRoute requires="edit tenant" platformOnly />}>
                   <Route path="/admin/tenants/:id/edit" element={<TenantEdit />} />
                 </Route>
-                <Route element={<PermissionRoute requires={["view tenant setting", "view tenant integration"]} />}>
+                <Route element={<PermissionRoute requires={["view tenant setting", "view tenant integration", "view whatsapp setting"]} />}>
                   <Route path="/settings" element={<Settings />} />
                 </Route>
                 <Route path="/profile" element={<Profile />} />
